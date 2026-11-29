@@ -130,29 +130,29 @@ pub(crate) struct CanvasField {
 impl StatusLayout {
     pub(crate) fn validate(&self) -> Result<(), &'static str> {
         if !(1..=MAX_COMPONENTS).contains(&self.components.len()) {
-            return Err("状态页布局需要 1 至 10 个组件");
+            return Err(crate::tr!("状态页布局需要 1 至 10 个组件", "Status page layout needs 1 to 10 components"));
         }
         for (index, component) in self.components.iter().enumerate() {
             let limit = if component.is_realtime() { MAX_REALTIME } else { 1 };
             if self.occurrence(index) >= limit {
                 return Err(if limit == 1 {
-                    "状态页布局中同一普通组件只能出现一次"
+                    crate::tr!("状态页布局中同一普通组件只能出现一次", "A regular component can appear only once in the status page layout")
                 } else {
-                    "状态页布局中同一实时组件最多出现 4 次"
+                    crate::tr!("状态页布局中同一实时组件最多出现 4 次", "A live component can appear at most 4 times in the status page layout")
                 });
             }
             if matches!(component, StatusComponent::Metrics { columns } if !(1..=2).contains(columns))
             {
-                return Err("状态页指标只能使用 1 列或 2 列");
+                return Err(crate::tr!("状态页指标只能使用 1 列或 2 列", "Status page metrics can only use 1 or 2 columns"));
             }
         }
         if self.style.accent.is_some() && self.style.accent_rgb().is_none() {
-            return Err("状态页强调色需为 #RRGGBB 格式");
+            return Err(crate::tr!("状态页强调色需为 #RRGGBB 格式", "Status page accent color must be in #RRGGBB format"));
         }
         if self.canvas_fields.len() > 3
             || !self.canvas_fields.is_empty() && !self.components.contains(&StatusComponent::Canvas {})
         {
-            return Err("画布输入框需要 canvas 组件，最多 3 个");
+            return Err(crate::tr!("画布输入框需要 canvas 组件，最多 3 个", "Canvas input fields need a canvas component, at most 3"));
         }
         for (index, field) in self.canvas_fields.iter().enumerate() {
             let [x, y, w, h] = field.rect.map(u32::from);
@@ -162,7 +162,7 @@ impl StatusLayout {
                 || field.action.as_deref().is_some_and(|id| !valid_control_id(id))
                 || field.placeholder.as_deref().is_some_and(|text| !valid_text(text, 80))
             {
-                return Err("画布输入框的键、位置、提示或动作无效");
+                return Err(crate::tr!("画布输入框的键、位置、提示或动作无效", "Canvas input field key, position, hint or action is invalid"));
             }
         }
         Ok(())

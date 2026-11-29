@@ -32,7 +32,7 @@ const MAX_BODY: u64 = 1024 * 1024;
 pub fn request(agent: &ureq::Agent, provider: PlanProvider, key: &str) -> Result<Snapshot, (String, u64)> {
     let key = key.trim();
     if key.is_empty() || key.len() > 8192 || key.chars().any(|c| c.is_whitespace() || c.is_control()) {
-        return Err(("请输入有效的套餐 API Key".into(), 0));
+        return Err((crate::tr!("请输入有效的套餐 API Key", "Enter a valid plan API key").into(), 0));
     }
     let glm=matches!(provider,PlanProvider::GlmChina|PlanProvider::GlmGlobal);
     let response = agent.get(provider.endpoint())
@@ -40,17 +40,17 @@ pub fn request(agent: &ureq::Agent, provider: PlanProvider, key: &str) -> Result
         .call().or_else(|e| match e {
             ureq::Error::Status(_,response) if glm=>Ok(response),
             ureq::Error::Status(s, _) => Err(status_error(s)),
-            _ => Err((if glm{"GLM 额度查询网络失败，请检查网络、代理和所选地区后重试"}else{"套餐额度网络请求失败，请稍后重试"}.into(), 30)),
+            _ => Err((if glm{crate::tr!("GLM 额度查询网络失败，请检查网络、代理和所选地区后重试", "GLM quota check failed due to network; check your network, proxy and selected region, then retry")}else{crate::tr!("套餐额度网络请求失败，请稍后重试", "Plan quota network request failed; try again later")}.into(), 30)),
         })?;
     let status=response.status();
     if !(200..300).contains(&status)&&(!glm||(300..400).contains(&status)){return Err(status_error(status));}
     let mut body = Vec::new();
     response.into_reader().take(MAX_BODY + 1).read_to_end(&mut body)
-        .map_err(|_| ("无法读取套餐额度响应".into(), 30))?;
-    if body.len() as u64 > MAX_BODY { return Err(("套餐额度响应过大".into(), 30)); }
+        .map_err(|_| (crate::tr!("无法读取套餐额度响应", "Couldn't read plan quota response").into(), 30))?;
+    if body.len() as u64 > MAX_BODY { return Err((crate::tr!("套餐额度响应过大", "Plan quota response too large").into(), 30)); }
     let value = serde_json::from_slice(&body);
     if glm&&!(200..300).contains(&status){return Err(glm_error(value.as_ref().unwrap_or(&Value::Null),Some(status)));}
-    let value=value.map_err(|_| ("套餐额度响应不是有效 JSON".into(), 30))?;
+    let value=value.map_err(|_| (crate::tr!("套餐额度响应不是有效 JSON", "Plan quota response isn't valid JSON").into(), 30))?;
     parse(provider, &value).map_err(|e| (e, if glm{glm_error(&value,None).1}else{30}))
 }
 fn glm_error(v:&Value,http:Option<u16>)->(String,u64){
@@ -59,35 +59,35 @@ fn glm_error(v:&Value,http:Option<u16>)->(String,u64){
     let reason=v["msg"].as_str().or_else(||v["message"].as_str()).or_else(||v.pointer("/error/message").and_then(Value::as_str)).unwrap_or_default().to_ascii_lowercase();
     // HTTP 429 也可能表示套餐到期，先按业务码区分；服务端原文不进入界面或缓存。
     let (message,retry)=match code{
-        Some(1003)=>("GLM 密钥已过期，请在所选地区控制台重新获取套餐 Key",0),
-        Some(401|1000|1001)=>("GLM 密钥认证失败，请核对 Key、有效期及所选地区",0),
-        Some(1005)=>("GLM 账号需要二次认证，请在所选地区控制台完成验证后重试",60),
-        Some(403|1220)=>("GLM 额度查询无权限，请核对所选地区及 Coding Plan 套餐 Key",60),
-        Some(1309|1314)=>("GLM 套餐已到期或失效，请在所选地区控制台核对套餐状态",60),
-        Some(1315)=>("GLM 密钥类型不匹配，请使用当前地区 Coding Plan 的套餐 Key",60),
-        Some(1311)=>("GLM 套餐权限不足，请在所选地区控制台核对套餐权益",60),
-        Some(1113)=>("GLM 账号当前欠费，请在所选地区控制台核对账户状态",60),
-        Some(429|1302)=>("GLM 额度查询过于频繁，请稍后重试",180),
-        Some(1305)=>("GLM 服务当前繁忙，请稍后重试",180),
-        Some(1308|1310|1316..=1321)=>("GLM 当前套餐额度已用尽，请在控制台查看恢复时间",180),
-        _ if ["不存在coding plan","不存在 coding plan","no coding plan","coding plan not found","未开通coding plan","套餐不存在"].iter().any(|s|reason.contains(s))=>("GLM 未查询到有效的 Coding Plan，请确认套餐已开通并使用套餐 Key",60),
-        _ if reason.contains("token expired")||reason.contains("invalid api key")=>("GLM 密钥无效或已过期，请重新获取套餐 Key 并核对所选地区",0),
+        Some(1003)=>(crate::tr!("GLM 密钥已过期，请在所选地区控制台重新获取套餐 Key", "GLM key expired; get a new plan key from the console for the selected region"),0),
+        Some(401|1000|1001)=>(crate::tr!("GLM 密钥认证失败，请核对 Key、有效期及所选地区", "GLM key authentication failed; check the key, its validity and the selected region"),0),
+        Some(1005)=>(crate::tr!("GLM 账号需要二次认证，请在所选地区控制台完成验证后重试", "GLM account needs two-step verification; complete it in the console for the selected region, then retry"),60),
+        Some(403|1220)=>(crate::tr!("GLM 额度查询无权限，请核对所选地区及 Coding Plan 套餐 Key", "No permission to check GLM quota; check the selected region and the Coding Plan key"),60),
+        Some(1309|1314)=>(crate::tr!("GLM 套餐已到期或失效，请在所选地区控制台核对套餐状态", "GLM plan expired or invalid; check the plan status in the console for the selected region"),60),
+        Some(1315)=>(crate::tr!("GLM 密钥类型不匹配，请使用当前地区 Coding Plan 的套餐 Key", "GLM key type mismatch; use the Coding Plan key for the current region"),60),
+        Some(1311)=>(crate::tr!("GLM 套餐权限不足，请在所选地区控制台核对套餐权益", "GLM plan lacks permission; check the plan benefits in the console for the selected region"),60),
+        Some(1113)=>(crate::tr!("GLM 账号当前欠费，请在所选地区控制台核对账户状态", "GLM account is in arrears; check the account status in the console for the selected region"),60),
+        Some(429|1302)=>(crate::tr!("GLM 额度查询过于频繁，请稍后重试", "GLM quota checks too frequent; try again later"),180),
+        Some(1305)=>(crate::tr!("GLM 服务当前繁忙，请稍后重试", "GLM service is busy; try again later"),180),
+        Some(1308|1310|1316..=1321)=>(crate::tr!("GLM 当前套餐额度已用尽，请在控制台查看恢复时间", "GLM plan quota used up; see the reset time in the console"),180),
+        _ if ["不存在coding plan","不存在 coding plan","no coding plan","coding plan not found","未开通coding plan","套餐不存在"].iter().any(|s|reason.contains(s))=>(crate::tr!("GLM 未查询到有效的 Coding Plan，请确认套餐已开通并使用套餐 Key", "No valid GLM Coding Plan found; make sure the plan is active and use the plan key"),60),
+        _ if reason.contains("token expired")||reason.contains("invalid api key")=>(crate::tr!("GLM 密钥无效或已过期，请重新获取套餐 Key 并核对所选地区", "GLM key invalid or expired; get a new plan key and check the selected region"),0),
         _=>return match http{
-            Some(401)=>("GLM 密钥认证失败，请核对 Key、有效期及所选地区".into(),0),
-            Some(403)=>("GLM 额度查询被拒绝（403），请检查账号权限、地区和网络访问情况".into(),60),
-            Some(429)=>("GLM 额度查询过于频繁，请稍后重试".into(),180),
-            Some(status)=>(format!("GLM 额度服务暂不可用（HTTP {status}），请稍后重试"),30),
-            None=>match code.filter(|c|*c<10000){Some(code)=>(format!("GLM 额度查询失败（业务码 {code}），请到所选地区控制台核对套餐状态"),30),None=>("GLM 额度查询失败，请到所选地区控制台核对套餐 Key 和套餐状态".into(),30)},
+            Some(401)=>(crate::tr!("GLM 密钥认证失败，请核对 Key、有效期及所选地区", "GLM key authentication failed; check the key, its validity and the selected region").into(),0),
+            Some(403)=>(crate::tr!("GLM 额度查询被拒绝（403），请检查账号权限、地区和网络访问情况", "GLM quota check refused (403); check account permissions, region and network access").into(),60),
+            Some(429)=>(crate::tr!("GLM 额度查询过于频繁，请稍后重试", "GLM quota checks too frequent; try again later").into(),180),
+            Some(status)=>(crate::tr!("GLM 额度服务暂不可用（HTTP {status}），请稍后重试", "GLM quota service unavailable (HTTP {status}); try again later";),30),
+            None=>match code.filter(|c|*c<10000){Some(code)=>(format!("GLM 额度查询失败（业务码 {code}），请到所选地区控制台核对套餐状态"),30),None=>(crate::tr!("GLM 额度查询失败，请到所选地区控制台核对套餐 Key 和套餐状态", "GLM quota check failed; check the plan key and plan status in the console for the selected region").into(),30)},
         },
     };(message.into(),retry)
 }
 fn status_error(status: u16) -> (String, u64) {
     match status {
-        401 => ("套餐密钥认证失败（401），请检查密钥和地区".into(), 0),
-        403 => ("套餐额度查询被拒绝（403），请检查套餐权限和地区".into(), 60),
-        429 => ("套餐额度查询过于频繁，请稍后重试".into(), 180),
-        300..=399 => ("套餐服务发生重定向，已停止以保护密钥；请检查地区".into(), 0),
-        _ => (format!("套餐额度服务暂不可用（{status}）"), 30),
+        401 => (crate::tr!("套餐密钥认证失败（401），请检查密钥和地区", "Plan key authentication failed (401); check the key and region").into(), 0),
+        403 => (crate::tr!("套餐额度查询被拒绝（403），请检查套餐权限和地区", "Plan quota check refused (403); check plan permissions and region").into(), 60),
+        429 => (crate::tr!("套餐额度查询过于频繁，请稍后重试", "Plan quota checks too frequent; try again later").into(), 180),
+        300..=399 => (crate::tr!("套餐服务发生重定向，已停止以保护密钥；请检查地区", "Plan service redirected; stopped to protect the key. Check the region").into(), 0),
+        _ => (crate::tr!("套餐额度服务暂不可用（{status}）", "Plan quota service unavailable ({status})";), 30),
     }
 }
 fn number(v: &Value) -> Option<f64> {
@@ -109,12 +109,12 @@ pub fn parse(provider: PlanProvider, v: &Value) -> Result<Snapshot, String> {
         PlanProvider::GlmChina | PlanProvider::GlmGlobal => parse_glm(v, &mut snapshot)?,
     }
     if snapshot.windows.is_empty() && snapshot.extra.is_empty() {
-        return Err("服务未返回可识别的有限套餐额度；未知或无限额度不显示为零".into());
+        return Err(crate::tr!("服务未返回可识别的有限套餐额度；未知或无限额度不显示为零", "Service returned no recognizable finite plan quota; unknown or unlimited quota isn't shown as zero").into());
     }
     Ok(snapshot)
 }
 fn parse_opencode(v: &Value, s: &mut Snapshot) -> Result<(), String> {
-    if !v["error"].is_null() { return Err("OpenCode Go 未返回可用套餐额度".into()); }
+    if !v["error"].is_null() { return Err(crate::tr!("OpenCode Go 未返回可用套餐额度", "OpenCode Go returned no usable plan quota").into()); }
     s.plan = "订阅额度".into();
     // The API does not publish rolling duration. Keep provider ordering stable
     // in Snapshot::rings rather than sorting a known week ahead of rolling.
@@ -139,15 +139,15 @@ fn minimax_percent(row: &Value, prefix: &str) -> Option<f32> {
 }
 fn parse_minimax(v: &Value, s: &mut Snapshot) -> Result<(), String> {
     if let Some(code) = v.pointer("/base_resp/status_code") {
-        if number(code) != Some(0.0) { return Err("MiniMax 未返回可用套餐额度，请检查套餐密钥和地区".into()); }
+        if number(code) != Some(0.0) { return Err(crate::tr!("MiniMax 未返回可用套餐额度，请检查套餐密钥和地区", "MiniMax returned no usable plan quota; check the plan key and region").into()); }
     }
-    s.plan = "编程套餐".into();
-    let rows = v["model_remains"].as_array().ok_or("MiniMax 额度响应缺少模型列表")?;
+    s.plan = crate::tr!("编程套餐", "Coding plan").into();
+    let rows = v["model_remains"].as_array().ok_or(crate::tr!("MiniMax 额度响应缺少模型列表", "MiniMax quota response is missing the model list"))?;
     // General is the authoritative shared pool in current plans. Do not sum
     // overlapping model pools or substitute unrelated video/image quotas.
     let row = rows.iter().find(|r| r["model_name"].as_str() == Some("general"))
         .or_else(|| rows.iter().find(|r| r["model_name"].as_str() == Some("MiniMax-M*")))
-        .ok_or("MiniMax 未返回可识别的编程套餐额度")?;
+        .ok_or(crate::tr!("MiniMax 未返回可识别的编程套餐额度", "MiniMax returned no recognizable coding plan quota"))?;
     for (prefix, start, end, label) in [
         ("current_interval", "start_time", "end_time", "当前周期"),
         ("current_weekly", "weekly_start_time", "weekly_end_time", "本周"),
@@ -155,7 +155,7 @@ fn parse_minimax(v: &Value, s: &mut Snapshot) -> Result<(), String> {
         if let Some(mut p) = minimax_percent(row, prefix) {
             if prefix == "current_weekly" && !row["weekly_boost_permille"].is_null() {
                 let boost = number(&row["weekly_boost_permille"]).filter(|n| *n > 0.0 && *n <= 10000.0)
-                    .ok_or("MiniMax 周额度倍率无效")?;
+                    .ok_or(crate::tr!("MiniMax 周额度倍率无效", "MiniMax weekly quota multiplier is invalid"))?;
                 p *= (boost / 1000.0) as f32;
             }
             let reset = millis(&row[end]);
@@ -170,8 +170,8 @@ fn parse_glm(v: &Value, s: &mut Snapshot) -> Result<(), String> {
         return Err(glm_error(v,None).0);
     }
     let data = if v["data"].is_object() { &v["data"] } else { v };
-    let rows = data["limits"].as_array().ok_or("GLM 额度响应缺少限制列表")?;
-    if rows.len()>16{return Err("GLM 返回过多额度窗口，请检查响应版本".into());}
+    let rows = data["limits"].as_array().ok_or(crate::tr!("GLM 额度响应缺少限制列表", "GLM quota response is missing the limit list"))?;
+    if rows.len()>16{return Err(crate::tr!("GLM 返回过多额度窗口，请检查响应版本", "GLM returned too many quota windows; check the response version").into());}
     s.plan="Coding Plan".into();
     for row in rows{
         let Some(used)=number(&row["percentage"]).filter(|v|*v<=100.0) else{continue;};
@@ -185,7 +185,7 @@ fn parse_glm(v: &Value, s: &mut Snapshot) -> Result<(), String> {
         }
     }
     if s.windows.is_empty(){
-        return Err("GLM 未返回可识别的编程额度（工具额度不能代替编程额度）".into());
+        return Err(crate::tr!("GLM 未返回可识别的编程额度（工具额度不能代替编程额度）", "GLM returned no recognizable coding quota (tool quota can't replace coding quota)").into());
     }
     if let Some(level)=data["level"].as_str().map(str::trim).filter(|v|!v.is_empty()&&v.len()<=64){s.plan=level.into();}
     Ok(())

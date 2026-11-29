@@ -178,7 +178,7 @@ impl<'a> Interaction<'a> {
             body.centered_text(
                 copy_x + copy_width / 2.0,
                 y + height / 2.0,
-                "复制",
+                crate::tr!("复制", "Copy"),
                 size::TINY,
                 W::Semibold,
                 theme::WHITE,

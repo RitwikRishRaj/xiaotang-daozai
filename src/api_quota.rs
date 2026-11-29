@@ -14,7 +14,7 @@ pub fn custom_credentials(account:&Account)->Option<relay::script::Credential>{
     serde_json::from_str(&load(account.slot.as_deref()?).ok()?).ok()
 }
 fn script_path(slot:&str)->Result<PathBuf,String>{
-    let id=slot.strip_prefix("script-").filter(|s|s.len()==48&&s.bytes().all(|b|b.is_ascii_hexdigit())).ok_or("查询脚本凭据引用无效")?;
+    let id=slot.strip_prefix("script-").filter(|s|s.len()==48&&s.bytes().all(|b|b.is_ascii_hexdigit())).ok_or(crate::tr!("查询脚本凭据引用无效", "Invalid query script credential reference"))?;
     Ok(crate::model::config_dir().join("credentials").join(format!("relay-script-{id}.bin")))
 }
 
@@ -22,69 +22,69 @@ fn endpoint(provider:Provider,source:&str)->Result<String,String>{
     if provider.relay(){return relay::site_url(source,provider==Provider::RelayCustom);}
     match provider {
         Provider::OpenCodeGo=>Ok(String::new()),
-        Provider::MiniMax|Provider::Glm=>match source {""|"cn"=>Ok("cn".into()),"global"=>Ok("global".into()),_=>Err("请选择中国区或国际区，密钥不会自动跨区重试".into())},
-        _=>Err("该服务不使用此连接方式".into())
+        Provider::MiniMax|Provider::Glm=>match source {""|"cn"=>Ok("cn".into()),"global"=>Ok("global".into()),_=>Err(crate::tr!("请选择中国区或国际区，密钥不会自动跨区重试", "Choose China or International region. Keys are not retried across regions automatically").into())},
+        _=>Err(crate::tr!("该服务不使用此连接方式", "This service doesn't use this connection method").into())
     }
 }
 fn request(agent:&ureq::Agent,provider:Provider,source:&str,key:&str,cancel:Option<&std::sync::atomic::AtomicBool>)->Result<Snapshot,(String,u64)>{
-    if cancel.is_some_and(|c|c.load(std::sync::atomic::Ordering::Acquire)){return Err(("已取消连接".into(),0));}
+    if cancel.is_some_and(|c|c.load(std::sync::atomic::Ordering::Acquire)){return Err((crate::tr!("已取消连接", "Connection cancelled").into(),0));}
     let source=endpoint(provider,source).map_err(|e|(e,0))?;
     match provider {
         Provider::OpenCodeGo=>plans::request(agent,PlanProvider::OpenCodeGo,key),
         Provider::MiniMax=>plans::request(agent,if source=="global"{PlanProvider::MiniMaxGlobal}else{PlanProvider::MiniMaxChina},key),
         Provider::Glm=>plans::request(agent,if source=="global"{PlanProvider::GlmGlobal}else{PlanProvider::GlmChina},key),
         Provider::RelayCustom=>{
-            let c:relay::script::Credential=serde_json::from_str(key).map_err(|_|("查询脚本凭据无效，请重新连接".into(),0))?;
+            let c:relay::script::Credential=serde_json::from_str(key).map_err(|_|(crate::tr!("查询脚本凭据无效，请重新连接", "Query script credential is invalid. Please reconnect").into(),0))?;
             relay::script::request(agent,&source,&c,||cancel.is_some_and(|c|c.load(std::sync::atomic::Ordering::Acquire)))
         },
         Provider::NewApi if key.starts_with('{')=>{
-            let c:NewApiUserToken=serde_json::from_str(key).map_err(|_|("用户 Token 凭据无效，请重新连接".into(),0))?;
+            let c:NewApiUserToken=serde_json::from_str(key).map_err(|_|(crate::tr!("用户 Token 凭据无效，请重新连接", "User token credential is invalid. Please reconnect").into(),0))?;
             relay::request_new_api_user(agent,&source,&c.access_token,&c.user_id,||cancel.is_some_and(|c|c.load(std::sync::atomic::Ordering::Acquire)))
         },
         Provider::NewApi|Provider::OneApi|Provider::Sub2Api|Provider::RelayGeneral=>relay::request_cancellable(agent,match provider{Provider::NewApi=>Kind::NewApi,Provider::OneApi=>Kind::OneApi,Provider::RelayGeneral=>Kind::General,_=>Kind::Sub2Api},&source,key,||cancel.is_some_and(|c|c.load(std::sync::atomic::Ordering::Acquire))),
-        _=>Err(("不支持的 API 服务".into(),0))
+        _=>Err((crate::tr!("不支持的 API 服务", "Unsupported API service").into(),0))
     }
 }
 #[cfg(windows)]
-fn credential(slot:&str)->Result<keyring::Entry,String>{keyring::Entry::new("Daozai.ApiQuota",slot).map_err(|_|"无法打开 Windows 凭据管理器".into())}
+fn credential(slot:&str)->Result<keyring::Entry,String>{keyring::Entry::new("Daozai.ApiQuota",slot).map_err(|_|crate::tr!("无法打开 Windows 凭据管理器", "Can't open Windows Credential Manager").into())}
 #[cfg(windows)]
 fn save(slot:&str,key:&str)->Result<(),String>{
     if slot.starts_with("script-"){
         let path=script_path(slot)?;let sealed=super::gemini::protect(key.as_bytes(),true)?;
-        std::fs::create_dir_all(path.parent().unwrap()).map_err(|_|"无法创建查询脚本凭据目录")?;
-        return crate::model::atomic_write(&path,&sealed).map_err(|_|"无法安全保存查询脚本".into());
+        std::fs::create_dir_all(path.parent().unwrap()).map_err(|_|crate::tr!("无法创建查询脚本凭据目录", "Can't create the query script credential folder"))?;
+        return crate::model::atomic_write(&path,&sealed).map_err(|_|crate::tr!("无法安全保存查询脚本", "Can't save the query script securely").into());
     }
-    credential(slot)?.set_password(key).map_err(|_|"无法安全保存凭据，未添加账号".into())
+    credential(slot)?.set_password(key).map_err(|_|crate::tr!("无法安全保存凭据，未添加账号", "Can't save the credential securely. Account not added").into())
 }
 #[cfg(not(windows))]
-fn save(_slot:&str,_key:&str)->Result<(),String>{Err("当前系统不支持安全保存 API Key，未添加账号".into())}
+fn save(_slot:&str,_key:&str)->Result<(),String>{Err(crate::tr!("当前系统不支持安全保存 API Key，未添加账号", "This system can't store API keys securely. Account not added").into())}
 #[cfg(windows)]
 fn load(slot:&str)->Result<String,String>{
     if slot.starts_with("script-"){
-        let sealed=std::fs::read(script_path(slot)?).map_err(|_|"无法读取查询脚本，请重新连接")?;
-        let raw=super::gemini::protect(&sealed,false)?;return String::from_utf8(raw).map_err(|_|"查询脚本凭据无效".into());
+        let sealed=std::fs::read(script_path(slot)?).map_err(|_|crate::tr!("无法读取查询脚本，请重新连接", "Can't read the query script. Please reconnect"))?;
+        let raw=super::gemini::protect(&sealed,false)?;return String::from_utf8(raw).map_err(|_|crate::tr!("查询脚本凭据无效", "Query script credential is invalid").into());
     }
-    credential(slot)?.get_password().map_err(|_|"无法读取账号凭据，请重新连接".into())
+    credential(slot)?.get_password().map_err(|_|crate::tr!("无法读取账号凭据，请重新连接", "Can't read the account credential. Please reconnect").into())
 }
 #[cfg(not(windows))]
-fn load(_slot:&str)->Result<String,String>{Err("当前系统不支持读取 API Key".into())}
+fn load(_slot:&str)->Result<String,String>{Err(crate::tr!("当前系统不支持读取 API Key", "This system can't read API keys").into())}
 fn delete_slot(slot:&str)->Result<(),String>{
-    if slot.starts_with("script-"){return match std::fs::remove_file(script_path(slot)?){Ok(())=>Ok(()),Err(e)if e.kind()==std::io::ErrorKind::NotFound=>Ok(()),Err(_)=>Err("查询脚本凭据清理未完成".into())};}
+    if slot.starts_with("script-"){return match std::fs::remove_file(script_path(slot)?){Ok(())=>Ok(()),Err(e)if e.kind()==std::io::ErrorKind::NotFound=>Ok(()),Err(_)=>Err(crate::tr!("查询脚本凭据清理未完成", "Query script credential cleanup didn't finish").into())};}
     #[cfg(windows)] {match credential(slot)?.delete_credential(){Ok(())|Err(keyring::Error::NoEntry)=>Ok(()),Err(_)=>Err("Windows 凭据清理未完成，将保留引用以便重试".into())}}
     #[cfg(not(windows))] {let _=slot;Err("当前系统不支持清理 Windows 凭据".into())}
 }
 fn journal_path()->PathBuf{crate::model::config_dir().join("ai-quota-vault-cleanup.json")}
 fn journal_read()->Result<Vec<String>,String>{
     match std::fs::read(journal_path()){
-        Ok(raw)=>serde_json::from_slice(&raw).map_err(|_|"凭据清理记录损坏，请先检查数据目录".into()),
+        Ok(raw)=>serde_json::from_slice(&raw).map_err(|_|crate::tr!("凭据清理记录损坏，请先检查数据目录", "Credential cleanup log is corrupted. Check the data folder first").into()),
         Err(e)if e.kind()==std::io::ErrorKind::NotFound=>Ok(vec![]),
-        Err(_)=>Err("无法读取凭据清理记录".into())
+        Err(_)=>Err(crate::tr!("无法读取凭据清理记录", "Can't read the credential cleanup log").into())
     }
 }
 fn journal_save(slots:&[String])->Result<(),String>{
-    let path=journal_path();if let Some(dir)=path.parent(){std::fs::create_dir_all(dir).map_err(|_|"无法创建凭据清理记录")?;}
-    let raw=serde_json::to_vec(slots).map_err(|_|"无法生成凭据清理记录")?;
-    crate::model::atomic_write(&path,&raw).map_err(|_|"无法安全保存凭据清理记录".into())
+    let path=journal_path();if let Some(dir)=path.parent(){std::fs::create_dir_all(dir).map_err(|_|crate::tr!("无法创建凭据清理记录", "Can't create the credential cleanup log"))?;}
+    let raw=serde_json::to_vec(slots).map_err(|_|crate::tr!("无法生成凭据清理记录", "Can't generate the credential cleanup log"))?;
+    crate::model::atomic_write(&path,&raw).map_err(|_|crate::tr!("无法安全保存凭据清理记录", "Can't save the credential cleanup log securely").into())
 }
 // Journal only opaque references BEFORE modifying vault/config, so every failure
 // leaves enough information to retry without storing any secret outside the vault.
@@ -95,28 +95,28 @@ fn retained_cleanup(slots:Vec<String>,active:&[&str],mut delete:impl FnMut(&str)
     slots.into_iter().filter(|s|!active.contains(&s.as_str())&&delete(s).is_err()).collect()
 }
 fn persisted_active_slots(value:&serde_json::Value)->Result<Vec<String>,String>{
-    let accounts=value["accounts"].as_array().ok_or("额度配置不完整，已暂停凭据清理")?;
+    let accounts=value["accounts"].as_array().ok_or(crate::tr!("额度配置不完整，已暂停凭据清理", "Quota config is incomplete. Credential cleanup paused"))?;
     let mut active=Vec::new();
     for row in accounts{
-        let provider=row["provider"].as_str().and_then(Provider::parse).ok_or("额度配置含未知账号，已暂停凭据清理")?;
-        if row["id"].as_str().is_none()||row["alias"].as_str().is_none()||row["source"].as_str().is_none(){return Err("额度账号配置不完整，已暂停凭据清理".into());}
-        if provider.api_key(){active.push(row["slot"].as_str().filter(|s|!s.is_empty()).ok_or("额度凭据引用缺失，已暂停清理")?.into());}
+        let provider=row["provider"].as_str().and_then(Provider::parse).ok_or(crate::tr!("额度配置含未知账号，已暂停凭据清理", "Quota config has an unknown account. Credential cleanup paused"))?;
+        if row["id"].as_str().is_none()||row["alias"].as_str().is_none()||row["source"].as_str().is_none(){return Err(crate::tr!("额度账号配置不完整，已暂停凭据清理", "Quota account config is incomplete. Credential cleanup paused").into());}
+        if provider.api_key(){active.push(row["slot"].as_str().filter(|s|!s.is_empty()).ok_or(crate::tr!("额度凭据引用缺失，已暂停清理", "Quota credential reference is missing. Cleanup paused"))?.into());}
     }
     Ok(active)
 }
 pub fn cleanup_pending(config:&Config)->Result<(),String>{
     let slots=journal_read()?;if slots.is_empty(){return Ok(());}
     // Never interpret Config::load's recovery default as evidence of no accounts.
-    let raw=std::fs::read(crate::model::config_dir().join("ai-quota.json")).map_err(|_|"无法确认已保存账号，已暂停凭据清理")?;
-    let value=serde_json::from_slice(&raw).map_err(|_|"额度配置损坏，已暂停凭据清理")?;
+    let raw=std::fs::read(crate::model::config_dir().join("ai-quota.json")).map_err(|_|crate::tr!("无法确认已保存账号，已暂停凭据清理", "Can't verify saved accounts. Credential cleanup paused"))?;
+    let value=serde_json::from_slice(&raw).map_err(|_|crate::tr!("额度配置损坏，已暂停凭据清理", "Quota config is corrupted. Credential cleanup paused"))?;
     let persisted=persisted_active_slots(&value)?;
     let mut active:Vec<_>=config.accounts.iter().filter(|a|a.provider.api_key()).filter_map(|a|a.slot.as_deref()).collect();
     active.extend(persisted.iter().map(String::as_str));
     let retained=retained_cleanup(slots,&active,delete_slot);journal_save(&retained)?;
-    if retained.is_empty(){Ok(())}else{Err("账号配置已保留，部分旧凭据尚未清理；下次启动会重试".into())}
+    if retained.is_empty(){Ok(())}else{Err(crate::tr!("账号配置已保留，部分旧凭据尚未清理；下次启动会重试", "Account settings kept, but some old credentials weren't cleaned up. Will retry on next launch").into())}
 }
 pub fn fetch(agent:&ureq::Agent,account:&Account)->Result<Snapshot,(String,u64)>{
-    let slot=account.slot.as_deref().ok_or(("请连接 API Key".into(),0))?;
+    let slot=account.slot.as_deref().ok_or((crate::tr!("请连接 API Key", "Connect an API key").into(),0))?;
     request(agent,account.provider,&account.source.to_string_lossy(),&load(slot).map_err(|e|(e,0))?,None)
 }
 
@@ -128,7 +128,7 @@ impl Validated {
     pub fn finish(self)->Result<Connected,String>{
         // A random reference prevents config files exposing a reusable key fingerprint.
         use ring::rand::SecureRandom;
-        let mut bytes=[0u8;24];ring::rand::SystemRandom::new().fill(&mut bytes).map_err(|_|"无法生成安全凭据引用")?;
+        let mut bytes=[0u8;24];ring::rand::SystemRandom::new().fill(&mut bytes).map_err(|_|crate::tr!("无法生成安全凭据引用", "Can't generate a secure credential reference"))?;
         let slot=bytes.iter().map(|b|format!("{b:02x}")).collect::<String>();
         let slot=if self.provider==Provider::RelayCustom{format!("script-{slot}")}else{slot};
         queue_cleanup(&slot)?;
@@ -163,30 +163,30 @@ impl Connect {
     fn start_inner(provider:Provider,source:String,alias:String,key:String,automatic:bool)->Self{
         let(tx,rx)=mpsc::channel();let cancel=std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));let worker_cancel=cancel.clone();
         let deadline=automatic.then(||std::time::Instant::now()+relay::AUTO_TIMEOUT);
-        if VALIDATING.compare_exchange(false,true,std::sync::atomic::Ordering::AcqRel,std::sync::atomic::Ordering::Acquire).is_err(){let _=tx.send(Err("上次验证仍在结束，请稍后重试".into()));return Self{rx,cancel,deadline};}
+        if VALIDATING.compare_exchange(false,true,std::sync::atomic::Ordering::AcqRel,std::sync::atomic::Ordering::Acquire).is_err(){let _=tx.send(Err(crate::tr!("上次验证仍在结束，请稍后重试", "The last verification is still finishing. Try again shortly").into()));return Self{rx,cancel,deadline};}
         std::thread::spawn(move||{let _slot=ValidationSlot;
             let result=(||{
                 let source=endpoint(provider,&source)?;
-                let key=key.trim();if !(provider==Provider::RelayCustom||(provider==Provider::NewApi&&!automatic&&key.starts_with('{')))&&(key.is_empty()||key.len()>8192||key.chars().any(char::is_whitespace)||key.chars().any(char::is_control)){return Err("请输入有效的 API Key".into());}
+                let key=key.trim();if !(provider==Provider::RelayCustom||(provider==Provider::NewApi&&!automatic&&key.starts_with('{')))&&(key.is_empty()||key.len()>8192||key.chars().any(char::is_whitespace)||key.chars().any(char::is_control)){return Err(crate::tr!("请输入有效的 API Key", "Enter a valid API key").into());}
                 let (provider,snapshot)=if automatic{
                     let (kind,snapshot)=relay::detect_cancellable(super::http_agent_with_connect_timeout,&source,key,||worker_cancel.load(std::sync::atomic::Ordering::Acquire)).map_err(|e|e.0)?;
                     (match kind{Kind::NewApi=>Provider::NewApi,Kind::OneApi=>Provider::OneApi,Kind::Sub2Api=>Provider::Sub2Api,Kind::General=>Provider::RelayGeneral},snapshot)
                 }else{(provider,request(&super::http_agent(),provider,&source,key,Some(&worker_cancel)).map_err(|e|e.0)?)};
-                if worker_cancel.load(std::sync::atomic::Ordering::Acquire){return Err("已取消连接".into());}
+                if worker_cancel.load(std::sync::atomic::Ordering::Acquire){return Err(crate::tr!("已取消连接", "Connection cancelled").into());}
                 let alias=if alias.trim().is_empty(){if automatic{url::Url::parse(&source).ok().and_then(|u|u.host_str().map(str::to_owned)).unwrap_or_else(||"中转站".into())}else{provider.name().into()}}else{alias.trim().to_owned()};
                 Ok(Validated{provider,source,alias,key:key.into(),snapshot})
             })();let _=tx.send(result);
         });Self{rx,cancel,deadline}
     }
     pub fn poll(&self)->Option<Result<Validated,String>>{
-        if self.deadline.is_some_and(|d|std::time::Instant::now()>=d){self.cancel.store(true,std::sync::atomic::Ordering::Release);return Some(Err("自动识别超时，请稍后重试或在高级设置中手动选择".into()));}
+        if self.deadline.is_some_and(|d|std::time::Instant::now()>=d){self.cancel.store(true,std::sync::atomic::Ordering::Release);return Some(Err(crate::tr!("自动识别超时，请稍后重试或在高级设置中手动选择", "Auto-detect timed out. Try again later or choose manually in Advanced settings").into()));}
         self.rx.try_recv().ok()
     }
 }
 impl Config {
     pub fn connect_api(&mut self,connected:&Connected,target:Option<&str>)->Result<String,String>{
         if let Some(id)=target {
-            let a=self.accounts.iter_mut().find(|a|a.id==id&&(a.provider==connected.provider||(a.provider.relay()&&connected.provider.relay())||(a.provider==Provider::ZCode&&connected.provider==Provider::Glm))).ok_or("原账号已移除，请重新添加")?;
+            let a=self.accounts.iter_mut().find(|a|a.id==id&&(a.provider==connected.provider||(a.provider.relay()&&connected.provider.relay())||(a.provider==Provider::ZCode&&connected.provider==Provider::Glm))).ok_or(crate::tr!("原账号已移除，请重新添加", "The original account was removed. Please add it again"))?;
             let legacy_zcode=a.provider==Provider::ZCode;
             if a.provider.api_key(){
                 if let Some(slot)=&a.slot{queue_cleanup(slot)?;}

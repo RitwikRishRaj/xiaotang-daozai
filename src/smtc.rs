@@ -659,8 +659,8 @@ pub fn seek(seconds:f64,source:&str)->bool {
     if source.eq_ignore_ascii_case("kwmusic.exe"){return kuwo::seek(seconds);}
     if matches!(source.to_ascii_lowercase().as_str(),"kugou"|"kugou.exe") {
         let native=kugou_control::seek(seconds);
-        music_log::state("酷狗跳转",if native{"本机接口可用"}else{"本机接口不可用，改用系统跳转"});
-        music_compat::set("KuGou.exe",music_compat::Item::Seek,if native{music_compat::Support::Ok}else{music_compat::Support::Unavailable("本机跳转接口不可用（较旧版本），改用系统跳转".into())});
+        music_log::state(crate::tr!("酷狗跳转", "Kugou seek"),if native{crate::tr!("本机接口可用", "Native API available")}else{crate::tr!("本机接口不可用，改用系统跳转", "Native API unavailable, using system seek")});
+        music_compat::set("KuGou.exe",music_compat::Item::Seek,if native{music_compat::Support::Ok}else{music_compat::Support::Unavailable(crate::tr!("本机跳转接口不可用（较旧版本），改用系统跳转", "Native seek API unavailable (older version), using system seek").into())});
         if native{return true;}
     }
     let _apartment=init_winrt();
@@ -859,10 +859,10 @@ impl PlaybackClock {
 fn kugou_repeated_samples_do_not_freeze_lyrics() {
     let mut clock=PlaybackClock::default();
     let start=std::time::Instant::now();
-    let mut media=NowPlaying{source:"KuGou.exe".into(),title:"歌曲".into(),artist:"歌手".into(),
+    let mut media=NowPlaying{source:"KuGou.exe".into(),title:crate::tr!("歌曲", "Song").into(),artist:"歌手".into(),
         position:42.0,playing:true,sampled_at:Some(start),..Default::default()};
     clock.update(&mut media);
-    let lyrics=crate::lyrics::parse_lrc("[00:42.00]第一句\n[00:45.00]第二句");
+    let lyrics=crate::lyrics::parse_lrc(crate::tr!("[00:42.00]第一句\n[00:45.00]第二句", "[00:42.00]First line\n[00:45.00]Second line"));
     for second in 1..=8 {
         let now=start+Duration::from_secs(second);
         media.sampled_at=Some(now);
@@ -872,8 +872,8 @@ fn kugou_repeated_samples_do_not_freeze_lyrics() {
         if second>=3 {assert_eq!(lyrics.index_at(position as f32),Some(1));}
     }
     // 新位置、暂停、恢复、切歌和切换播放器必须建立新的采样基准。
-    for (position,playing,title,source) in [(12.0,true,"歌曲","KuGou.exe"),(12.0,false,"歌曲","KuGou.exe"),
-        (12.0,true,"歌曲","KuGou.exe"),(12.0,true,"新歌","KuGou.exe"),(12.0,true,"新歌","QQMusic.exe")] {
+    for (position,playing,title,source) in [(12.0,true,crate::tr!("歌曲", "Song"),"KuGou.exe"),(12.0,false,crate::tr!("歌曲", "Song"),"KuGou.exe"),
+        (12.0,true,crate::tr!("歌曲", "Song"),"KuGou.exe"),(12.0,true,crate::tr!("新歌", "New song"),"KuGou.exe"),(12.0,true,crate::tr!("新歌", "New song"),"QQMusic.exe")] {
         let now=media.sampled_at.unwrap()+Duration::from_secs(1);
         media.position=position;media.playing=playing;media.title=title.into();media.source=source.into();media.sampled_at=Some(now);
         clock.update(&mut media);
@@ -887,7 +887,7 @@ fn other_clients_repeated_samples_keep_the_clock_running() {
     for source in ["QQMusic.exe","SodaMusic.exe","Spotify.exe","cloudmusic.exe","msedge.exe"] {
         let mut clock=PlaybackClock::default();
         let start=std::time::Instant::now();
-        let mut media=NowPlaying{source:source.into(),title:"歌曲".into(),artist:"歌手".into(),album:"专辑".into(),
+        let mut media=NowPlaying{source:source.into(),title:crate::tr!("歌曲", "Song").into(),artist:"歌手".into(),album:crate::tr!("专辑", "Album").into(),
             position:10.0,duration:120.0,playing:true,sampled_at:Some(start),..Default::default()};
         clock.update(&mut media);
         for second in 1..=5 {
@@ -906,11 +906,11 @@ fn other_clients_repeated_samples_keep_the_clock_running() {
             match change {
                 0=>media.playing=false,
                 1=>media.playing=true,
-                2=>media.title="新歌".into(),
+                2=>media.title=crate::tr!("新歌", "New song").into(),
                 3=>media.artist="另一歌手".into(),
-                4=>media.album="另一专辑".into(),
+                4=>media.album=crate::tr!("另一专辑", "Another album").into(),
                 5=>media.song_id=Some(123),
-                _=>media.source="另一个播放器".into(),
+                _=>media.source=crate::tr!("另一个播放器", "Another player").into(),
             }
             media.sampled_at=Some(now);clock.update(&mut media);
             assert_eq!(media.sampled_at,Some(now),"{source} 状态变化必须重置时钟");

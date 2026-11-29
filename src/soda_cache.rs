@@ -120,11 +120,11 @@ pub enum Miss {Missing,TooLarge,Busy,Format,NoMatch}
 impl Miss {
     pub fn label(self)->&'static str {
         match self {
-            Self::Missing=>"缓存文件不存在",
-            Self::TooLarge=>"缓存文件超过上限",
-            Self::Busy=>"汽水正在写入",
-            Self::Format=>"缓存格式无法识别",
-            Self::NoMatch=>"缓存中暂无此歌歌词",
+            Self::Missing=>crate::tr!("缓存文件不存在", "Cache file not found"),
+            Self::TooLarge=>crate::tr!("缓存文件超过上限", "Cache file exceeds size limit"),
+            Self::Busy=>crate::tr!("汽水正在写入", "Soda Music is writing"),
+            Self::Format=>crate::tr!("缓存格式无法识别", "Cache format not recognized"),
+            Self::NoMatch=>crate::tr!("缓存中暂无此歌歌词", "No lyrics for this song in the cache"),
         }
     }
 }

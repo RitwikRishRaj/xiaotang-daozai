@@ -18,10 +18,10 @@ pub const DEFAULT_SCRIPT:&str=r#"({
 pub struct Credential {pub script:String,pub api_key:String,pub access_token:String,pub user_id:String}
 
 fn evaluate(code:&str,response:Option<&Value>,budget:Duration)->Result<Value,String>{
-    let runtime=rquickjs::Runtime::new().map_err(|_|"无法启动查询脚本")?;
+    let runtime=rquickjs::Runtime::new().map_err(|_|crate::tr!("无法启动查询脚本", "Can't start the query script"))?;
     runtime.set_memory_limit(16*1024*1024);runtime.set_max_stack_size(256*1024);
     let deadline=Instant::now()+budget;runtime.set_interrupt_handler(Some(Box::new(move||Instant::now()>=deadline)));
-    let context=rquickjs::Context::full(&runtime).map_err(|_|"无法启动查询脚本")?;
+    let context=rquickjs::Context::full(&runtime).map_err(|_|crate::tr!("无法启动查询脚本", "Can't start the query script"))?;
     context.with(|ctx|{
         let result=(||->rquickjs::Result<String>{
             let config:rquickjs::Object=ctx.eval(code)?;
@@ -30,25 +30,25 @@ fn evaluate(code:&str,response:Option<&Value>,budget:Duration)->Result<Value,Str
                 extractor.call((ctx.json_parse(response.to_string())?,))?
             }else{config.get("request")?};
             ctx.json_stringify(value)?.ok_or(rquickjs::Error::Unknown)?.get()
-        })().map_err(|_|"查询脚本执行失败、超时或超出内存限制".to_owned())?;
-        serde_json::from_str(&result).map_err(|_|"查询脚本未返回有效 JSON".into())
+        })().map_err(|_|crate::tr!("查询脚本执行失败、超时或超出内存限制", "Query script failed, timed out or exceeded the memory limit").to_owned())?;
+        serde_json::from_str(&result).map_err(|_|crate::tr!("查询脚本未返回有效 JSON", "Query script returned no valid JSON").into())
     })
 }
 
 pub fn validate_unit(unit:&str)->Result<(),String>{
-    if unit.is_empty()||unit.chars().count()>16||unit.chars().any(char::is_control){return Err("查询结果的单位无效".into());}Ok(())
+    if unit.is_empty()||unit.chars().count()>16||unit.chars().any(char::is_control){return Err(crate::tr!("查询结果的单位无效", "Invalid unit in query result").into());}Ok(())
 }
 pub fn parse_result(value:&Value,source:&str)->Result<Snapshot,String>{
-    let rows:Vec<_>=match value.as_array(){Some(rows)if !rows.is_empty()&&rows.len()<=32=>rows.iter().collect(),Some(_)=>return Err("查询脚本返回的额度列表为空或过多".into()),None=>vec![value]};
+    let rows:Vec<_>=match value.as_array(){Some(rows)if !rows.is_empty()&&rows.len()<=32=>rows.iter().collect(),Some(_)=>return Err(crate::tr!("查询脚本返回的额度列表为空或过多", "Query script returned an empty or too long quota list").into()),None=>vec![value]};
     let mut amounts=Vec::new();let mut windows=Vec::new();
     for row in rows{
-        if !row.is_object(){return Err("查询脚本应返回对象或对象数组".into());}
-        if !row["isValid"].is_null()&&row["isValid"].as_bool()!=Some(true){return Err("查询脚本返回的账号状态无效，请检查凭据与接口".into());}
-        for name in ["remaining","total","used"]{if !row[name].is_null()&&super::numeric(&row[name]).is_none(){return Err("查询脚本返回的额度字段无效".into());}}
-        for name in ["unit","planName","extra","invalidMessage"]{if !row[name].is_null()&&!row[name].is_string(){return Err("查询脚本返回的说明字段无效".into());}}
-        let unit=row["unit"].as_str().unwrap_or("站点单位");validate_unit(unit)?;
+        if !row.is_object(){return Err(crate::tr!("查询脚本应返回对象或对象数组", "Query script should return an object or an array of objects").into());}
+        if !row["isValid"].is_null()&&row["isValid"].as_bool()!=Some(true){return Err(crate::tr!("查询脚本返回的账号状态无效，请检查凭据与接口", "Query script returned an invalid account status. Check the credentials and endpoint").into());}
+        for name in ["remaining","total","used"]{if !row[name].is_null()&&super::numeric(&row[name]).is_none(){return Err(crate::tr!("查询脚本返回的额度字段无效", "Query script returned invalid quota fields").into());}}
+        for name in ["unit","planName","extra","invalidMessage"]{if !row[name].is_null()&&!row[name].is_string(){return Err(crate::tr!("查询脚本返回的说明字段无效", "Query script returned invalid description fields").into());}}
+        let unit=row["unit"].as_str().unwrap_or(crate::tr!("站点单位", "site units"));validate_unit(unit)?;
         let label=row["planName"].as_str().filter(|s|!s.is_empty()).unwrap_or("剩余额度");
-        if label.chars().count()>128||label.chars().any(char::is_control){return Err("查询脚本返回的套餐名称无效".into());}
+        if label.chars().count()>128||label.chars().any(char::is_control){return Err(crate::tr!("查询脚本返回的套餐名称无效", "Query script returned an invalid plan name").into());}
         let total=super::numeric(&row["total"]);let used=super::numeric(&row["used"]);
         let remaining=super::numeric(&row["remaining"]).or_else(||total.zip(used).map(|(t,u)|t-u)).filter(|n|n.is_finite());
         if let Some(w)=total.zip(remaining).and_then(|(t,r)|window(label,t,r,None,None)){windows.push(w);}
@@ -71,17 +71,17 @@ pub(super) fn loopback_ips(url:&url::Url)->&'static [std::net::IpAddr] {
 }
 
 pub fn request(agent:&ureq::Agent,base:&str,credential:&Credential,cancelled:impl Fn()->bool)->Result<Snapshot,(String,u64)>{
-    if cancelled(){return Err(("已取消连接".into(),0));}
+    if cancelled(){return Err((crate::tr!("已取消连接", "Connection cancelled").into(),0));}
     let base=super::site_url(base,true).map_err(|e|(e,0))?;
-    if credential.script.trim().is_empty()||credential.script.len()>65536{return Err(("请输入 64 KB 以内的查询脚本".into(),0));}
+    if credential.script.trim().is_empty()||credential.script.len()>65536{return Err((crate::tr!("请输入 64 KB 以内的查询脚本", "Enter a query script up to 64 KB").into(),0));}
     let mut code=credential.script.clone();
     for (key,value) in [("baseUrl",base.as_str()),("apiKey",credential.api_key.as_str()),("accessToken",credential.access_token.as_str()),("userId",credential.user_id.as_str())]{code=code.replace(&format!("{{{{{key}}}}}"),value);}
     let config=evaluate(&code,None,Duration::from_secs(5)).map_err(|e|(e,0))?;
-    let url=url::Url::parse(config["url"].as_str().ok_or(("查询脚本缺少请求地址".into(),0))?).map_err(|_|("查询脚本的请求地址无效".into(),0))?;
+    let url=url::Url::parse(config["url"].as_str().ok_or((crate::tr!("查询脚本缺少请求地址", "Query script is missing the request URL").into(),0))?).map_err(|_|(crate::tr!("查询脚本的请求地址无效", "Query script request URL is invalid").into(),0))?;
     let origin=url::Url::parse(&base).unwrap();
-    if url.origin()!=origin.origin()||!url.username().is_empty()||url.password().is_some()||url.fragment().is_some(){return Err(("查询脚本必须请求所填站点的同源接口".into(),0));}
+    if url.origin()!=origin.origin()||!url.username().is_empty()||url.password().is_some()||url.fragment().is_some(){return Err((crate::tr!("查询脚本必须请求所填站点的同源接口", "Query script must request a same-origin endpoint of the site you entered").into(),0));}
     let method=config["method"].as_str().unwrap_or("GET");
-    if !matches!(method,"GET"|"POST"){return Err(("额度查询脚本仅支持 GET 或 POST".into(),0));}
+    if !matches!(method,"GET"|"POST"){return Err((crate::tr!("额度查询脚本仅支持 GET 或 POST", "Quota query scripts only support GET or POST").into(),0));}
     let direct;
     let agent=if url.scheme()=="http" {
         let ips=loopback_ips(&url);
@@ -93,21 +93,21 @@ pub fn request(agent:&ureq::Agent,base:&str,credential:&Credential,cancelled:imp
     }else{agent};
     let mut request=agent.request(method,url.as_str()).set("Accept","application/json").timeout(Duration::from_secs(15));
     if !config["headers"].is_null(){
-        let headers=config["headers"].as_object().ok_or(("查询脚本的 headers 应为对象".into(),0))?;
+        let headers=config["headers"].as_object().ok_or((crate::tr!("查询脚本的 headers 应为对象", "Query script headers should be an object").into(),0))?;
         for (name,value) in headers{
-            let value=value.as_str().ok_or(("查询脚本的请求头应为字符串".into(),0))?;
-            if name.is_empty()||!name.bytes().all(|b|b.is_ascii_alphanumeric()||b"!#$%&'*+-.^_`|~".contains(&b))||value.chars().any(char::is_control)||matches!(name.to_ascii_lowercase().as_str(),"host"|"content-length"|"transfer-encoding"|"connection"){return Err(("查询脚本含无效请求头".into(),0));}
+            let value=value.as_str().ok_or((crate::tr!("查询脚本的请求头应为字符串", "Query script header values should be strings").into(),0))?;
+            if name.is_empty()||!name.bytes().all(|b|b.is_ascii_alphanumeric()||b"!#$%&'*+-.^_`|~".contains(&b))||value.chars().any(char::is_control)||matches!(name.to_ascii_lowercase().as_str(),"host"|"content-length"|"transfer-encoding"|"connection"){return Err((crate::tr!("查询脚本含无效请求头", "Query script has an invalid request header").into(),0));}
             request=request.set(name,value);
         }
     }
-    if cancelled(){return Err(("已取消连接".into(),0));}
+    if cancelled(){return Err((crate::tr!("已取消连接", "Connection cancelled").into(),0));}
     let response=if method=="POST"{
-        let body=config["body"].as_str().ok_or(("POST 查询脚本需提供字符串 body".into(),0))?;
+        let body=config["body"].as_str().ok_or((crate::tr!("POST 查询脚本需提供字符串 body", "POST query scripts need a string body").into(),0))?;
         super::read_response_result(request.send_string(body))
     }else{read_response(request)}.map_err(|e|e.detail())?;
-    if cancelled(){return Err(("已取消连接".into(),0));}
+    if cancelled(){return Err((crate::tr!("已取消连接", "Connection cancelled").into(),0));}
     let value=evaluate(&code,Some(&response),Duration::from_secs(5)).map_err(|e|(e,60))?;
-    if cancelled(){return Err(("已取消连接".into(),0));}
+    if cancelled(){return Err((crate::tr!("已取消连接", "Connection cancelled").into(),0));}
     parse_result(&value,"自定义查询").map_err(|e|(e,60))
 }
 

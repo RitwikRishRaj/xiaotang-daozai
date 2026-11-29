@@ -481,9 +481,9 @@ impl Bridge {
         let dir = dir.join("plugin-notices");
         let sources = match fs::read(dir.join("sources.json")) {
             Ok(bytes) => serde_json::from_slice::<Vec<Source>>(&bytes)
-                .map_err(|_| "插件通知授权配置无法读取".to_owned())?,
+                .map_err(|_| crate::tr!("插件通知授权配置无法读取", "Couldn't read the plugin notification authorization config").to_owned())?,
             Err(error) if error.kind() == io::ErrorKind::NotFound => Vec::new(),
-            Err(error) => return Err(format!("插件通知授权配置无法读取：{error}")),
+            Err(error) => return Err(crate::tr!("插件通知授权配置无法读取：{error}", "Couldn't read the plugin notification authorization config: {error}";)),
         };
         if sources.len() > MAX_SOURCES
             || sources.iter().enumerate().any(|(index, source)| {
@@ -491,7 +491,7 @@ impl Bridge {
                     || sources[..index].iter().any(|other| other.id == source.id)
             })
         {
-            return Err("插件通知授权配置无效".into());
+            return Err(crate::tr!("插件通知授权配置无效", "Invalid plugin notification authorization config").into());
         }
         let mut bridge = Self {
             dir,
@@ -533,13 +533,13 @@ impl Bridge {
         let id = id.trim();
         let name = name.trim();
         if !valid_source(id, name) {
-            return Err("请输入有效的插件来源 ID 和名称".into());
+            return Err(crate::tr!("请输入有效的插件来源 ID 和名称", "Enter a valid plugin source ID and name").into());
         }
         if self.sources.iter().any(|source| source.id == id) {
-            return Err("此来源已经授权".into());
+            return Err(crate::tr!("此来源已经授权", "This source is already authorized").into());
         }
         if self.sources.len() == MAX_SOURCES {
-            return Err("插件通知来源已达上限".into());
+            return Err(crate::tr!("插件通知来源已达上限", "Plugin notification source limit reached").into());
         }
         let listener = if self.listener.is_none() {
             Some(Listener::start(self.state.clone(), self.ctx.clone())?)
@@ -553,7 +553,7 @@ impl Bridge {
             .addr
             .port();
         let token = random_token()?;
-        fs::create_dir_all(&self.dir).map_err(|error| format!("无法创建插件通知目录：{error}"))?;
+        fs::create_dir_all(&self.dir).map_err(|error| crate::tr!("无法创建插件通知目录：{error}", "Couldn't create the plugin notification folder: {error}";))?;
         let mut sources = self.sources.clone();
         sources.push(Source {
             id: id.to_owned(),
@@ -658,7 +658,7 @@ impl Bridge {
     pub(crate) fn open_session(&self, source: &str, id: &str, session: &str) -> Result<(), String> {
         let mut state = self.state.lock().unwrap();
         if state.muted || !state.sources.contains_key(source) {
-            return Err("插件来源未授权".into());
+            return Err(crate::tr!("插件来源未授权", "Plugin source not authorized").into());
         }
         let now = Instant::now();
         state.expire(now);
@@ -670,7 +670,7 @@ impl Bridge {
                 item.source == source && item.id == id && item.session.as_deref() == Some(session)
             })
         {
-            return Err("这条通知的会话已无法打开".into());
+            return Err(crate::tr!("这条通知的会话已无法打开", "This notification's conversation can no longer be opened").into());
         }
         if state
             .opens
@@ -683,7 +683,7 @@ impl Bridge {
             || state.opens.iter().any(|open| open.source == source)
             || !state.has_room(source)
         {
-            return Err("会话跳转队列已满，请稍后重试".into());
+            return Err(crate::tr!("会话跳转队列已满，请稍后重试", "Conversation jump queue is full. Try again later").into());
         }
         state.opens.push_back(PendingOpen {
             source: source.to_owned(),
@@ -741,7 +741,7 @@ impl Drop for Bridge {
 fn write_json(path: &Path, value: &impl Serialize) -> Result<(), String> {
     let bytes = serde_json::to_vec(value).map_err(|error| error.to_string())?;
     crate::model::atomic_write(path, &bytes)
-        .map_err(|error| format!("无法保存插件通知授权：{error}"))
+        .map_err(|error| crate::tr!("无法保存插件通知授权：{error}", "Couldn't save plugin notification authorization: {error}";))
 }
 
 fn valid_text(value: &str, max_bytes: usize) -> bool {
@@ -792,7 +792,7 @@ fn random_token() -> Result<String, String> {
         )
     };
     if status.0 < 0 {
-        return Err("无法生成插件通知连接凭据".into());
+        return Err(crate::tr!("无法生成插件通知连接凭据", "Couldn't generate plugin notification connection credentials").into());
     }
     Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
 }
@@ -818,7 +818,7 @@ struct Listener {
 impl Listener {
     fn start(state: Arc<Mutex<State>>, ctx: egui::Context) -> Result<Self, String> {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
-            .map_err(|error| format!("无法启动本机插件通知连接：{error}"))?;
+            .map_err(|error| crate::tr!("无法启动本机插件通知连接：{error}", "Couldn't start the local plugin notification connection: {error}";))?;
         let addr = SocketAddrV4::new(
             Ipv4Addr::LOCALHOST,
             listener
@@ -841,7 +841,7 @@ impl Listener {
                     }
                 }
             })
-            .map_err(|error| format!("无法启动插件通知线程：{error}"))?;
+            .map_err(|error| crate::tr!("无法启动插件通知线程：{error}", "Couldn't start the plugin notification thread: {error}";))?;
         Ok(Self { addr, stop })
     }
 }
@@ -894,7 +894,7 @@ fn read_frame(stream: &mut TcpStream) -> io::Result<Vec<u8>> {
         if frame.len() + content.len() > MAX_FRAME {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
-                "插件通知请求过大",
+                crate::tr!("插件通知请求过大", "Plugin notification request too large"),
             ));
         }
         frame.extend_from_slice(content);

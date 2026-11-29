@@ -142,7 +142,7 @@ impl Worker {
         if !exe.is_absolute() {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                "须使用已校验的电量组件绝对路径",
+                crate::tr!("须使用已校验的电量组件绝对路径", "Must use the verified absolute path of the battery component"),
             ));
         }
         let shared = Arc::new(Shared::default());
@@ -250,7 +250,7 @@ struct Reply {
 }
 
 fn invalid_response() -> io::Error {
-    io::Error::new(io::ErrorKind::InvalidData, "电量组件响应无效")
+    io::Error::new(io::ErrorKind::InvalidData, crate::tr!("电量组件响应无效", "Invalid battery component response"))
 }
 
 fn read_json<T: DeserializeOwned>(reader: &mut impl BufRead) -> io::Result<T> {

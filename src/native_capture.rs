@@ -48,8 +48,8 @@ fn apply_system(target: Target, enabled: bool) -> Result<(), String> {
         WDA_NONE
     };
     unsafe { SetWindowDisplayAffinity(target.hwnd, affinity) }.map_err(|error| {
-        let action = if enabled { "启用" } else { "取消" };
-        format!("{}无法{action}截图排除（{}）", target.name, error.code())
+        let action = if enabled { crate::tr!("启用", "Enable") } else { crate::tr!("取消", "Cancel") };
+        crate::tr!("{}无法{action}截图排除（{}）", "{} couldn't {action} screenshot exclusion ({})"; target.name, error.code())
     })?;
     if !enabled {
         // Some window types do not expose affinity for readback. A successful set
@@ -94,7 +94,7 @@ impl Exclusion {
         self.ensure_with(targets, supported, |target| {
             let mut affinity = 0;
             unsafe { GetWindowDisplayAffinity(target.hwnd, &mut affinity) }
-                .map_err(|error| format!("{}无法读取截图排除（{}）", target.name, error.code()))?;
+                .map_err(|error| crate::tr!("{}无法读取截图排除（{}）", "{} couldn't read screenshot exclusion ({})"; target.name, error.code()))?;
             Ok(affinity == WDA_EXCLUDEFROMCAPTURE.0)
         }, apply_system)
     }
@@ -160,7 +160,7 @@ impl Exclusion {
             return;
         }
         if !system_supported() {
-            self.error = Some("隐藏截图和录屏中的岛仔需要 Windows 10 2004 或更新版本".into());
+            self.error = Some(crate::tr!("隐藏截图和录屏中的岛仔需要 Windows 10 2004 或更新版本", "Hiding Daozai from screenshots and recordings needs Windows 10 2004 or later").into());
             return;
         }
         for target in targets.into_iter().flatten() {
@@ -216,7 +216,7 @@ impl Exclusion {
         let result = render();
         if let Err(error) = &result {
             if self.active {
-                let message = format!("截图排除期间岛仔窗口更新失败（{}）", error.code());
+                let message = crate::tr!("截图排除期间岛仔窗口更新失败（{}）", "Daozai window update failed during screenshot exclusion ({})"; error.code());
                 self.rollback(
                     message,
                     targets.into_iter().flatten().chain(new_target),

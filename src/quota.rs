@@ -143,28 +143,28 @@ impl Config {
     }
     pub fn save(&self) {let _=self.save_checked();}
     pub(crate) fn save_checked(&self)->Result<(),String>{
-        let dir=crate::model::config_dir();fs::create_dir_all(&dir).map_err(|_|"无法创建额度配置目录")?;
-        let raw=serde_json::to_vec_pretty(&self.json()).map_err(|_|"无法生成额度配置")?;
-        crate::model::atomic_write(&dir.join("ai-quota.json"),&raw).map_err(|_|"无法保存额度配置，原账号未变更".into())
+        let dir=crate::model::config_dir();fs::create_dir_all(&dir).map_err(|_|crate::tr!("无法创建额度配置目录", "Couldn't create the quota config folder"))?;
+        let raw=serde_json::to_vec_pretty(&self.json()).map_err(|_|crate::tr!("无法生成额度配置", "Couldn't generate the quota config"))?;
+        crate::model::atomic_write(&dir.join("ai-quota.json"),&raw).map_err(|_|crate::tr!("无法保存额度配置，原账号未变更", "Couldn't save the quota config; existing accounts unchanged").into())
     }
     pub fn add(&mut self,provider:Provider,alias:String,source:PathBuf)->Result<(),String>{
-        if provider.api_key(){return Err("请使用 API Key 连接，无需登录 JSON".into());}
+        if provider.api_key(){return Err(crate::tr!("请使用 API Key 连接，无需登录 JSON", "Connect with an API key; no login JSON needed").into());}
         if provider==Provider::ZCode{return Err(ZCODE_RECONNECT.into());}
-        if provider==Provider::Antigravity{return Err("请从当前 Antigravity CLI 登录连接".into());}
+        if provider==Provider::Antigravity{return Err(crate::tr!("请从当前 Antigravity CLI 登录连接", "Connect from the current Antigravity CLI login").into());}
         if provider==Provider::Kiro{return kiro::add(self,&source,&alias);}
-        if provider==Provider::WorkBuddy{return Err("请使用浏览器连接 WorkBuddy".into());}
-        if provider==Provider::DeepSeek{return Err("请使用 API Key 连接 DeepSeek".into());}
-        if provider==Provider::Gemini{return Err("请使用浏览器或 Cookie 连接 Gemini 网页账号".into());}
-        if provider==Provider::Doubao{return Err("请使用浏览器或 Cookie 连接豆包网页账号".into());}
+        if provider==Provider::WorkBuddy{return Err(crate::tr!("请使用浏览器连接 WorkBuddy", "Connect WorkBuddy through the browser").into());}
+        if provider==Provider::DeepSeek{return Err(crate::tr!("请使用 API Key 连接 DeepSeek", "Connect DeepSeek with an API key").into());}
+        if provider==Provider::Gemini{return Err(crate::tr!("请使用浏览器或 Cookie 连接 Gemini 网页账号", "Connect your Gemini web account through the browser or a cookie").into());}
+        if provider==Provider::Doubao{return Err(crate::tr!("请使用浏览器或 Cookie 连接豆包网页账号", "Connect your Doubao web account through the browser or a cookie").into());}
         if provider==Provider::GrokBot{return self.import_grok(&source,&alias).map(|_|());}
         if provider==Provider::Claude{return self.import_claude(&source,&alias).map(|_|());}
-        if !source.is_file(){return Err("请选择已有的登录 JSON 文件".into());}
+        if !source.is_file(){return Err(crate::tr!("请选择已有的登录 JSON 文件", "Choose an existing login JSON file").into());}
         let auth=credentials(provider,&source)?;
-        if self.accounts.iter().filter(|a|a.provider==provider).any(|a|account_credentials(a).is_ok_and(|existing|same_login(&existing,&auth))){return Err("这个账号已经添加".into());}
+        if self.accounts.iter().filter(|a|a.provider==provider).any(|a|account_credentials(a).is_ok_and(|existing|same_login(&existing,&auth))){return Err(crate::tr!("这个账号已经添加", "This account is already added").into());}
         let path=fs::canonicalize(&source).unwrap_or(source);
-        if self.accounts.iter().any(|a|a.provider==provider && a.source.to_string_lossy().eq_ignore_ascii_case(&path.to_string_lossy())){return Err("这个登录文件已经添加".into());}
+        if self.accounts.iter().any(|a|a.provider==provider && a.source.to_string_lossy().eq_ignore_ascii_case(&path.to_string_lossy())){return Err(crate::tr!("这个登录文件已经添加", "This login file is already added").into());}
         let next=self.accounts.iter().filter(|a|a.provider==provider).count()+1;
-        let alias=if alias.trim().is_empty(){format!("{} · 账号 {}",provider.name(),next)}else{alias.trim().to_owned()};
+        let alias=if alias.trim().is_empty(){crate::tr!("{} · 账号 {}", "{} · Account {}";provider.name(),next)}else{alias.trim().to_owned()};
         let id=format!("{}-{}",provider.name(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos());
         let pinned=self.accounts.is_empty();if pinned{self.selected=id.clone();}
         self.accounts.push(Account{id,provider,alias,source:path,slot:None,enabled:true,pinned});Ok(())
@@ -174,7 +174,7 @@ impl Config {
             a.source=PathBuf::new();a.enabled=true;if !alias.trim().is_empty(){a.alias=alias;}self.selected=a.id.clone();return;
         }
         let id=format!("GrokBot-{slot}");let pinned=self.pinned_indices().len()<3;
-        let alias=if alias.trim().is_empty(){format!("Grok Bot · 账号 {}",self.accounts.iter().filter(|a|a.provider==Provider::GrokBot).count()+1)}else{alias};
+        let alias=if alias.trim().is_empty(){crate::tr!("Grok Bot · 账号 {}", "Grok Bot · Account {}";self.accounts.iter().filter(|a|a.provider==Provider::GrokBot).count()+1)}else{alias};
         self.selected=id.clone();self.accounts.push(Account{id,provider:Provider::GrokBot,alias,source:PathBuf::new(),slot:Some(slot),enabled:true,pinned});
     }
     pub(crate) fn connect_workbuddy(&mut self,slot:String,alias:String)->String{
@@ -244,7 +244,7 @@ impl Config {
         let path=claude::code_path();claude::install_code_collector(&path)?;self.import_claude(&path,alias)
     }
     pub(crate) fn connect_claude_desktop(&mut self,alias:&str)->Result<usize,String>{
-        let roaming=std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_default();let local=std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_default();let mut added=0;let mut found=false;let mut error="请先打开 Claude 桌面版并查看用量".to_string();
+        let roaming=std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_default();let local=std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_default();let mut added=0;let mut found=false;let mut error=crate::tr!("请先打开 Claude 桌面版并查看用量", "Open the Claude desktop app and view usage first").to_string();
         for path in claude::paths(&roaming,&local){match self.import_claude(&path,alias){Ok(n)=>{added+=n;found=true;},Err(e)=>error=e}}
         if found{Ok(added)}else{Err(error)}
     }
@@ -272,13 +272,13 @@ impl Config {
                 if !self.accounts.iter().any(|a|a.provider==Provider::Kiro&&a.source==source){if let Err(e)=kiro::add(self,path,""){notes.push(e);}}
                 continue;
             }
-            let auth=match credentials(*provider,path){Ok(auth)=>auth,Err(error)=>{notes.push(format!("{}：{error}",provider.name()));continue;}};
+            let auth=match credentials(*provider,path){Ok(auth)=>auth,Err(error)=>{notes.push(crate::tr!("{}：{error}", "{}: {error}";provider.name()));continue;}};
             if let Some(existing)=self.accounts.iter_mut().filter(|a|a.provider==*provider).find(|a|account_credentials(a).is_ok_and(|old|same_login(&old,&auth))){
                 if auth.stamp>fs::metadata(&existing.source).and_then(|m|m.modified()).ok(){existing.source=fs::canonicalize(path).unwrap_or_else(|_|path.clone());}
                 continue;
             }
             let next=self.accounts.iter().filter(|a|a.provider==*provider).count()+1;
-            if let Err(error)=self.add(*provider,format!("{} · 本机 {}",provider.name(),next),path.clone()){notes.push(format!("{}：{error}",provider.name()));}
+            if let Err(error)=self.add(*provider,crate::tr!("{} · 本机 {}", "{} · Local {}";provider.name(),next),path.clone()){notes.push(crate::tr!("{}：{error}", "{}: {error}";provider.name()));}
         }
         notes
     }
@@ -291,8 +291,8 @@ impl Config {
     pub fn ordered_indices(&self,pinned:bool)->Vec<usize>{let mut indices:Vec<_>=self.accounts.iter().enumerate().filter_map(|(i,a)|(a.enabled && (!pinned||a.pinned)).then_some(i)).collect();indices.sort_by_key(|i|match self.accounts[*i].provider{Provider::WorkBuddy=>1,Provider::DeepSeek=>2,_=>0});indices}
     pub fn pinned_indices(&self)->Vec<usize>{self.ordered_indices(true)}
     pub fn reconnect_deepseek(&mut self,id:&str,slot:String,alias:String)->Result<String,String>{
-        if self.accounts.iter().any(|a|a.id!=id&&a.provider==Provider::DeepSeek&&a.slot.as_deref()==Some(&slot)){return Err("这把 API Key 已连接到另一个账号".into());}
-        let account=self.accounts.iter_mut().find(|a|a.id==id&&a.provider==Provider::DeepSeek).ok_or("原账号已移除，请重新添加")?;
+        if self.accounts.iter().any(|a|a.id!=id&&a.provider==Provider::DeepSeek&&a.slot.as_deref()==Some(&slot)){return Err(crate::tr!("这把 API Key 已连接到另一个账号", "This API key is already connected to another account").into());}
+        let account=self.accounts.iter_mut().find(|a|a.id==id&&a.provider==Provider::DeepSeek).ok_or(crate::tr!("原账号已移除，请重新添加", "The original account was removed. Please add it again"))?;
         account.slot=Some(slot);account.alias=alias;self.selected=id.into();Ok(id.into())
     }
     pub fn connect_deepseek(&mut self,slot:String,alias:String)->String{
@@ -359,7 +359,7 @@ pub(crate) fn display_label(label:&str)->Cow<'_,str>{
         "计费额度"=>"Billing quota",
         "总额度"=>"Total quota",
         _=>{
-            for (suffix,unit) in [(" 小时","h"),(" 分钟","m"),(" 天","d")] {
+            for (suffix,unit) in [(" 小时","h"),(crate::tr!(" 分钟", " min"),"m"),(" 天","d")] {
                 if let Some(stem)=title.strip_suffix(suffix) {
                     let number=stem.rsplit_once(' ').map_or(stem,|(_,n)|n);
                     if number.parse::<u64>().is_ok(){
@@ -419,7 +419,7 @@ fn codex_window(v:&Value)->Option<Window>{
     Some(Window{label:cadence(seconds),seconds,remaining:(100.0-used).clamp(0.0,100.0) as f32,reset:reset(&v["reset_at"]),amount:None})
 }
 pub fn parse(provider:Provider,v:&Value)->Result<Snapshot,String>{
-    if provider.api_key(){return Err("请使用对应服务的地区及协议解析额度".into());}
+    if provider.api_key(){return Err(crate::tr!("请使用对应服务的地区及协议解析额度", "Use the matching region and protocol for this service to read the quota").into());}
     if provider==Provider::WorkBuddy{return workbuddy::parse(v);}
     if provider==Provider::DeepSeek{return deepseek::parse(v);}
     if provider==Provider::GrokBot{return grok::parse(v);}
@@ -429,8 +429,8 @@ pub fn parse(provider:Provider,v:&Value)->Result<Snapshot,String>{
     let mut s=Snapshot{plan:v["plan_type"].as_str().unwrap_or_default().into(),at:chrono::Utc::now().timestamp(),..Default::default()};
     match provider {
         Provider::Codex=>{
-            let rate=&v["rate_limit"];if !rate.is_object(){return Err("服务没有返回额度信息".into());}
-            for key in ["primary_window","secondary_window"]{if !rate[key].is_null(){let w=codex_window(&rate[key]).ok_or("额度字段不完整，暂时无法判断周期")?;s.windows.push(w);}}
+            let rate=&v["rate_limit"];if !rate.is_object(){return Err(crate::tr!("服务没有返回额度信息", "The service returned no quota info").into());}
+            for key in ["primary_window","secondary_window"]{if !rate[key].is_null(){let w=codex_window(&rate[key]).ok_or(crate::tr!("额度字段不完整，暂时无法判断周期", "Quota fields are incomplete; can't determine the window yet"))?;s.windows.push(w);}}
             for a in v["additional_rate_limits"].as_array().into_iter().flatten(){
                 for key in ["primary_window","secondary_window"]{if let Some(mut w)=codex_window(&a["rate_limit"][key]){let label=a["limit_name"].as_str().or_else(||a["limit_id"].as_str()).unwrap_or("额外额度");w.label=format!("{label} · {}",w.label);s.extra.push(w);}}
             }
@@ -447,14 +447,14 @@ pub fn parse(provider:Provider,v:&Value)->Result<Snapshot,String>{
                 }
                 if !s.windows.is_empty(){return Ok(s);}
             }
-            if v.as_object().is_some_and(|o|o.is_empty()){return Err("Kimi 已登录，官网暂未返回周期额度".into());}
+            if v.as_object().is_some_and(|o|o.is_empty()){return Err(crate::tr!("Kimi 已登录，官网暂未返回周期额度", "Signed in to Kimi, but the site hasn't returned a periodic quota yet").into());}
             let section=|v:&Value,seconds:Option<i64>|->Option<Window>{let limit=number(&v["limit"])?;if limit<=0.0{return None;}let remaining=number(&v["remaining"]).or_else(||Some(limit-number(&v["used"])?))?;Some(Window{label:cadence(seconds),seconds,remaining:(remaining/limit*100.0).clamp(0.0,100.0) as f32,reset:reset(&v["resetTime"]),amount:None})};
             if let Some(w)=section(&v["usage"],Some(604800)){s.windows.push(w);}
             for limit in v["limits"].as_array().into_iter().flatten(){let duration=limit["window"]["duration"].as_i64();let unit=limit["window"]["timeUnit"].as_str().unwrap_or_default();let factor=match unit{"TIME_UNIT_MINUTE"=>Some(60),"TIME_UNIT_HOUR"=>Some(3600),"TIME_UNIT_DAY"=>Some(86400),"TIME_UNIT_SECOND"=>Some(1),_=>None};let seconds=duration.zip(factor).and_then(|(d,f)|d.checked_mul(f));if let Some(w)=section(&limit["detail"],seconds){if !s.windows.iter().any(|old|old.seconds==w.seconds){s.windows.push(w);}}}
         }
         _=>unreachable!(),
     }
-    if s.windows.is_empty(){return Err("服务未提供周期额度，暂不绘制进度".into());}
+    if s.windows.is_empty(){return Err(crate::tr!("服务未提供周期额度，暂不绘制进度", "The service provides no periodic quota; no progress shown").into());}
     s.windows.sort_by_key(|w|w.seconds.unwrap_or(i64::MAX));Ok(s)
 }
 
@@ -462,18 +462,18 @@ pub const KIMI_RELOGIN:&str="登录已失效，请在 Kimi Code 重新登录";
 struct Credential {token:String,account_id:Option<String>,identity:Option<String>,expires_at:Option<f64>,stamp:Option<std::time::SystemTime>}
 fn same_login(a:&Credential,b:&Credential)->bool{a.token==b.token||a.identity.as_ref().zip(b.identity.as_ref()).is_some_and(|(a,b)|a==b)}
 fn login_json(path:&Path)->Result<Value,String>{
-    let raw=fs::read(path).map_err(|_|"无法读取登录文件".to_string())?;
-    serde_json::from_slice(raw.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&raw)).map_err(|_|"登录文件不是有效的 JSON".into())
+    let raw=fs::read(path).map_err(|_|crate::tr!("无法读取登录文件", "Couldn't read the login file").to_string())?;
+    serde_json::from_slice(raw.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&raw)).map_err(|_|crate::tr!("登录文件不是有效的 JSON", "The login file isn't valid JSON").into())
 }
 fn account_credentials(account:&Account)->Result<Credential,String>{
     credentials(account.provider,&account.source)
 }
 fn credentials(provider:Provider,path:&Path)->Result<Credential,String>{
-    if provider.api_key(){return Err("API Key 账号不读取登录文件".into());}
-    if provider==Provider::Claude{return Err("Claude 仅使用本地用量记录，不读取登录令牌".into());}
+    if provider.api_key(){return Err(crate::tr!("API Key 账号不读取登录文件", "API key accounts don't read login files").into());}
+    if provider==Provider::Claude{return Err(crate::tr!("Claude 仅使用本地用量记录，不读取登录令牌", "Claude only uses local usage records and doesn't read login tokens").into());}
     let root=login_json(path)?;
     let v=if provider==Provider::Codex{root.get("auth_json").unwrap_or(&root)}else{&root};
-    let token=match provider{Provider::Codex=>v.pointer("/tokens/access_token").or_else(||v.get("access_token")),Provider::Kimi=>v.get("access_token"),_=>None}.and_then(Value::as_str).filter(|s|!s.trim().is_empty()).ok_or("未找到订阅账号的登录凭据，请选择对应工具的登录文件")?.to_owned();
+    let token=match provider{Provider::Codex=>v.pointer("/tokens/access_token").or_else(||v.get("access_token")),Provider::Kimi=>v.get("access_token"),_=>None}.and_then(Value::as_str).filter(|s|!s.trim().is_empty()).ok_or(crate::tr!("未找到订阅账号的登录凭据，请选择对应工具的登录文件", "No subscription login credentials found. Choose the login file for that tool"))?.to_owned();
     let claims=token.split('.').nth(1).and_then(|b|base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(b).ok()).and_then(|b|serde_json::from_slice::<Value>(&b).ok()).unwrap_or(Value::Null);
     let account_id=v.pointer("/tokens/account_id").or_else(||v.get("account_id")).and_then(Value::as_str).or_else(||claims.pointer("/https:~1~1api.openai.com~1auth/chatgpt_account_id").and_then(Value::as_str)).filter(|s|!s.is_empty()).map(str::to_owned);
     let identity=match provider{
@@ -605,15 +605,15 @@ fn fetch_subscription_at(agent:&ureq::Agent,account:&Account,url:&str)->Result<S
     if account.provider==Provider::Codex{if let Some(id)=&auth.account_id{req=req.set("ChatGPT-Account-Id",id);}}
     let response=req.call().map_err(|e|match e{
         ureq::Error::Status(401,_) if account.provider==Provider::Kimi=>(KIMI_RELOGIN.into(),0),
-        ureq::Error::Status(403,_) if account.provider==Provider::Kimi=>("当前账号没有查询 Kimi Code 订阅额度的权限".into(),0),
-        ureq::Error::Status(401|403,_)=>("登录已失效或权限不足，请在对应工具中重新登录".into(),0),
-        ureq::Error::Status(429,r)=>("请求过于频繁，稍后自动重试".into(),r.header("Retry-After").and_then(|s|s.parse().ok()).unwrap_or(180).clamp(30,3600)),
-        ureq::Error::Status(n,_)=>(format!("额度服务暂不可用（{n}）"),60),
-        _=>("无法连接额度服务，请检查网络或代理".into(),30),
+        ureq::Error::Status(403,_) if account.provider==Provider::Kimi=>(crate::tr!("当前账号没有查询 Kimi Code 订阅额度的权限", "This account can't query the Kimi Code subscription quota").into(),0),
+        ureq::Error::Status(401|403,_)=>(crate::tr!("登录已失效或权限不足，请在对应工具中重新登录", "Login expired or insufficient permissions. Sign in again in that tool").into(),0),
+        ureq::Error::Status(429,r)=>(crate::tr!("请求过于频繁，稍后自动重试", "Too many requests. Will retry automatically later").into(),r.header("Retry-After").and_then(|s|s.parse().ok()).unwrap_or(180).clamp(30,3600)),
+        ureq::Error::Status(n,_)=>(crate::tr!("额度服务暂不可用（{n}）", "Quota service unavailable ({n})";),60),
+        _=>(crate::tr!("无法连接额度服务，请检查网络或代理", "Couldn't reach the quota service. Check your network or proxy").into(),30),
     })?;
-    let mut body=String::new();response.into_reader().take(1024*1024).read_to_string(&mut body).map_err(|_|("读取额度响应失败".into(),30))?;
-    if auth.stamp!=fs::metadata(&account.source).and_then(|m|m.modified()).ok(){return Err(("登录信息已变化，请刷新额度".into(),0));}
-    let value=serde_json::from_str(&body).map_err(|_|("服务没有返回有效的额度数据".into(),60))?;
+    let mut body=String::new();response.into_reader().take(1024*1024).read_to_string(&mut body).map_err(|_|(crate::tr!("读取额度响应失败", "Couldn't read the quota response").into(),30))?;
+    if auth.stamp!=fs::metadata(&account.source).and_then(|m|m.modified()).ok(){return Err((crate::tr!("登录信息已变化，请刷新额度", "Login info changed; refresh the quota").into(),0));}
+    let value=serde_json::from_str(&body).map_err(|_|(crate::tr!("服务没有返回有效的额度数据", "The service returned no valid quota data").into(),60))?;
     parse(account.provider,&value).map_err(|e|(e,60))
 }
 

@@ -110,7 +110,7 @@ impl Snapshot {
                     if mute {
                         "已静音".into()
                     } else {
-                        format!("音量 {v}%")
+                        crate::tr!("音量 {v}%", "Volume {v}%";)
                     },
                 ));
             }
@@ -307,7 +307,7 @@ unsafe fn log_maximized_exclusion(hwnd: HWND, window: RECT, monitor: RECT) {
     let n = GetClassNameW(hwnd, &mut cls);
     let mut c = RECT::default();
     let _ = GetClientRect(hwnd, &mut c);
-    let line = format!("{} 普通最大化不隐藏：类名={} 样式=0x{:08x} 扩展=0x{:08x} 窗口={:?} 客户区={}×{} 屏幕={:?}",
+    let line = crate::tr!("{} 普通最大化不隐藏：类名={} 样式=0x{:08x} 扩展=0x{:08x} 窗口={:?} 客户区={}×{} 屏幕={:?}", "{} normal maximize, not hiding: class={} style=0x{:08x} ex=0x{:08x} window={:?} client={}×{} screen={:?}";
         chrono::Local::now().format("%Y-%m-%d %H:%M:%S"), String::from_utf16_lossy(&cls[..n.max(0) as usize]),
         GetWindowLongPtrW(hwnd, GWL_STYLE) as u32, GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32,
         (window.left, window.top, window.right, window.bottom), c.right - c.left, c.bottom - c.top,

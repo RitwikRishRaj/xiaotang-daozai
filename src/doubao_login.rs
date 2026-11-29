@@ -93,25 +93,25 @@ fn cdp(port: u16, url: &str, method: &str) -> Result<Value, String> {
 
 pub(super) fn browser(cancel: &AtomicBool) -> Result<String, String> {
     check_cancel(cancel)?;
-    let exe = find_browser().ok_or("未找到 Chrome 或 Edge，请先安装其中一个浏览器，或从本机豆包客户端导入")?;
+    let exe = find_browser().ok_or(crate::tr!("未找到 Chrome 或 Edge，请先安装其中一个浏览器，或从本机豆包客户端导入", "Chrome or Edge not found. Install one of them, or import from the local Doubao client"))?;
     use ring::rand::SecureRandom;
     let mut random = [0u8; 16];
     ring::rand::SystemRandom::new().fill(&mut random).map_err(|_| BROWSER_ERROR)?;
     let name: String = random.iter().map(|b| format!("{b:02x}")).collect();
     let profile = crate::model::config_dir().join("browser-login").join(name);
-    fs::create_dir_all(&profile).map_err(|_| "无法创建豆包独立登录目录")?;
+    fs::create_dir_all(&profile).map_err(|_| crate::tr!("无法创建豆包独立登录目录", "Can't create the separate Doubao login folder"))?;
     let child = match Command::new(exe).arg(format!("--user-data-dir={}", profile.display()))
         .args(["--remote-debugging-port=0", "--remote-debugging-address=127.0.0.1", "--no-first-run", "--no-default-browser-check", "--disable-background-mode", "--new-window", "https://www.doubao.com/chat/"])
         .stdout(Stdio::null()).stderr(Stdio::null()).spawn() {
         Ok(child) => child,
-        Err(_) => { let _ = fs::remove_dir_all(&profile); return Err("无法打开豆包登录窗口".into()); }
+        Err(_) => { let _ = fs::remove_dir_all(&profile); return Err(crate::tr!("无法打开豆包登录窗口", "Can't open the Doubao login window").into()); }
     };
     let mut browser = Browser { child, profile };
     let start = Instant::now();
     let mut address = None;
     while start.elapsed() < Duration::from_secs(600) {
         check_cancel(cancel)?;
-        if browser.child.try_wait().map_err(|_| BROWSER_ERROR)?.is_some() { return Err("豆包登录窗口已关闭，未保存登录".into()); }
+        if browser.child.try_wait().map_err(|_| BROWSER_ERROR)?.is_some() { return Err(crate::tr!("豆包登录窗口已关闭，未保存登录", "Doubao login window closed; login not saved").into()); }
         if address.is_none() {
             address = fs::read_to_string(browser.profile.join("DevToolsActivePort")).ok().and_then(|raw| endpoint(&raw).ok());
             if start.elapsed() > Duration::from_secs(20) && address.is_none() { return Err(BROWSER_ERROR.into()); }
@@ -131,7 +131,7 @@ pub(super) fn browser(cancel: &AtomicBool) -> Result<String, String> {
         }
         for _ in 0..10 { check_cancel(cancel)?; std::thread::sleep(Duration::from_millis(100)); }
     }
-    Err("豆包登录等待超时，请重新登录".into())
+    Err(crate::tr!("豆包登录等待超时，请重新登录", "Doubao login timed out. Please sign in again").into())
 }
 
 fn profile(root: &Path) -> Result<PathBuf, String> {

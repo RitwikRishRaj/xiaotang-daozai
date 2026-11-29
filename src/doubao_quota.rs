@@ -53,7 +53,7 @@ pub fn parse(value: &Value) -> Result<Snapshot, String> {
     if let Some(code) = value.get("code") {
         let code = integer(code).ok_or(PARSE_ERROR)?;
         if code == 710012001 { return Err(LOGIN_ERROR.into()); }
-        if code != 0 { return Err(format!("豆包额度服务返回错误（{code}）")); }
+        if code != 0 { return Err(crate::tr!("豆包额度服务返回错误（{code}）", "Doubao quota service returned an error ({code})";)); }
     }
     let data = value.get("data").filter(|data| data.is_object()).ok_or(LOGIN_ERROR)?;
     let mut windows = Vec::new();
@@ -64,7 +64,7 @@ pub fn parse(value: &Value) -> Result<Snapshot, String> {
             for limit in group["window_limits"].as_array().into_iter().flatten() {
                 let Some(mut window) = window(limit) else { continue };
                 if section == "incentive_quota_section" {
-                    window.label = if window.seconds.is_some() { format!("活动 · {}", window.label) } else { "活动额度".into() };
+                    window.label = if window.seconds.is_some() { crate::tr!("活动 · {}", "Promo · {}"; window.label) } else { "活动额度".into() };
                 }
                 if let Some(name) = group["feature_group_name"].as_str().map(str::trim).filter(|name| !name.is_empty()) {
                     window.label = format!("{name} · {}", window.label);
@@ -85,7 +85,7 @@ pub fn parse(value: &Value) -> Result<Snapshot, String> {
         else { primary.push(window); }
     }
     if primary.is_empty() {
-        if extra.is_empty() { return Err("豆包账号暂未提供可读取的订阅额度".into()); }
+        if extra.is_empty() { return Err(crate::tr!("豆包账号暂未提供可读取的订阅额度", "This Doubao account has no readable subscription quota yet").into()); }
         primary = std::mem::take(&mut extra);
     }
     let plan = ["/current_subscription/display/short_name", "/current_subscription/display/product_name"]
@@ -99,12 +99,12 @@ fn cookie(raw: &str) -> Result<String, String> {
     let raw = raw.trim();
     let raw = raw.split_once(':').filter(|(name, _)| name.eq_ignore_ascii_case("cookie")).map(|(_, value)| value).unwrap_or(raw).trim();
     if raw.is_empty() || raw.len() > 32768 || !raw.is_ascii() || raw.bytes().any(|byte| byte < 32 || byte == 127) {
-        return Err("请粘贴有效的 Cookie 请求头".into());
+        return Err(crate::tr!("请粘贴有效的 Cookie 请求头", "Paste a valid Cookie request header").into());
     }
     let sessions: Vec<_> = raw.split(';').filter_map(|part| part.trim().split_once('='))
         .filter(|(name, _)| *name == "sessionid").map(|(_, value)| value).collect();
     if sessions.len() != 1 || sessions[0].len() != 32 || !sessions[0].bytes().all(|byte| byte.is_ascii_hexdigit()) {
-        return Err("Cookie 中没有唯一有效的豆包 sessionid，请重新复制".into());
+        return Err(crate::tr!("Cookie 中没有唯一有效的豆包 sessionid，请重新复制", "The Cookie has no single valid Doubao sessionid. Copy it again").into());
     }
     Ok(raw.into())
 }
@@ -130,15 +130,15 @@ fn save(slot: &str, header: &str) -> Result<(), String> {
     let path = session_path(slot)?;
     let raw = json!({"slot": slot, "cookie": header}).to_string();
     let encrypted = super::gemini::protect(raw.as_bytes(), true)?;
-    fs::create_dir_all(path.parent().ok_or("无法保存豆包登录")?).map_err(|_| "无法保存豆包登录")?;
-    crate::model::atomic_write(&path, &encrypted).map_err(|_| "无法保存豆包登录".into())
+    fs::create_dir_all(path.parent().ok_or(crate::tr!("无法保存豆包登录", "Can't save the Doubao login"))?).map_err(|_| crate::tr!("无法保存豆包登录", "Can't save the Doubao login"))?;
+    crate::model::atomic_write(&path, &encrypted).map_err(|_| crate::tr!("无法保存豆包登录", "Can't save the Doubao login").into())
 }
 
 fn load_slot(slot: &str) -> Result<String, String> {
     let encrypted = fs::read(session_path(slot)?).map_err(|_| LOGIN_ERROR)?;
     let raw = super::gemini::protect(&encrypted, false)?;
     let value: Value = serde_json::from_slice(&raw).map_err(|_| LOGIN_ERROR)?;
-    if value["slot"].as_str() != Some(slot) { return Err("豆包账号不一致，请重新连接".into()); }
+    if value["slot"].as_str() != Some(slot) { return Err(crate::tr!("豆包账号不一致，请重新连接", "Doubao account doesn't match. Please reconnect").into()); }
     cookie(value["cookie"].as_str().ok_or(LOGIN_ERROR)?)
 }
 
@@ -146,7 +146,7 @@ fn delete_slot(slot: &str) -> Result<(), String> {
     match fs::remove_file(session_path(slot)?) {
         Ok(()) => Ok(()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(_) => Err("豆包加密登录清理失败，请检查数据目录权限".into()),
+        Err(_) => Err(crate::tr!("豆包加密登录清理失败，请检查数据目录权限", "Couldn't clear the encrypted Doubao login. Check data folder permissions").into()),
     }
 }
 
@@ -162,14 +162,14 @@ fn request(agent: &ureq::Agent, url: &str, header: &str) -> Result<Snapshot, (St
         .set("User-Agent", USER_AGENT).send_string(r#"{"product_line":"membership"}"#)
         .map_err(|error| match error {
             ureq::Error::Status(401 | 403, _) => (LOGIN_ERROR.into(), 0),
-            ureq::Error::Status(429, response) => ("豆包请求过于频繁，稍后自动重试".into(),
+            ureq::Error::Status(429, response) => (crate::tr!("豆包请求过于频繁，稍后自动重试", "Too many Doubao requests; retrying automatically later").into(),
                 response.header("Retry-After").and_then(|value| value.parse().ok()).unwrap_or(180).clamp(30, 3600)),
-            ureq::Error::Status(code, _) => (format!("豆包额度服务暂不可用（{code}）"), 60),
-            _ => ("无法连接豆包额度服务，请检查网络或代理".into(), 30),
+            ureq::Error::Status(code, _) => (crate::tr!("豆包额度服务暂不可用（{code}）", "Doubao quota service unavailable ({code})";), 60),
+            _ => (crate::tr!("无法连接豆包额度服务，请检查网络或代理", "Can't reach the Doubao quota service. Check your network or proxy").into(), 30),
         })?;
     if (300..400).contains(&response.status()) { return Err((LOGIN_ERROR.into(), 0)); }
     let mut body = Vec::new();
-    response.into_reader().take(MAX_BODY + 1).read_to_end(&mut body).map_err(|_| ("读取豆包额度失败".into(), 30))?;
+    response.into_reader().take(MAX_BODY + 1).read_to_end(&mut body).map_err(|_| (crate::tr!("读取豆包额度失败", "Couldn't read Doubao quota").into(), 30))?;
     if body.len() as u64 > MAX_BODY { return Err((PARSE_ERROR.into(), 60)); }
     let value: Value = serde_json::from_slice(&body).map_err(|_| (PARSE_ERROR.into(), 60))?;
     parse(&value).map_err(|error| { let retry = if error == LOGIN_ERROR { 0 } else { 60 }; (error, retry) })
@@ -187,15 +187,15 @@ impl Validated {
     pub fn finish(self, config: &mut Config, target: Option<&str>) -> Result<Connected, String> {
         let old = if let Some(id) = target {
             Some(config.accounts.iter().find(|account| account.id == id && account.provider == Provider::Doubao
-                && account.slot == self.expected).cloned().ok_or("原账号已变化，请重新连接")?)
+                && account.slot == self.expected).cloned().ok_or(crate::tr!("原账号已变化，请重新连接", "The original account has changed. Please reconnect"))?)
         } else {
-            if self.expected.is_some() { return Err("原连接窗口已变化，请重新连接".into()); }
+            if self.expected.is_some() { return Err(crate::tr!("原连接窗口已变化，请重新连接", "The original connection window has changed. Please reconnect").into()); }
             config.accounts.iter().filter(|account| account.provider == Provider::Doubao)
                 .find(|account| account.slot.as_deref().and_then(|slot| load_slot(slot).ok()).is_some_and(|header| same_login(&header, &self.header))).cloned()
         };
         use ring::rand::SecureRandom;
         let mut bytes = [0u8; 32];
-        ring::rand::SystemRandom::new().fill(&mut bytes).map_err(|_| "无法生成安全凭据引用")?;
+        ring::rand::SystemRandom::new().fill(&mut bytes).map_err(|_| crate::tr!("无法生成安全凭据引用", "Can't generate a secure credential reference"))?;
         let slot: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
         let mut candidate = config.clone();
         let label = if self.alias.trim().is_empty() {
@@ -228,7 +228,7 @@ impl Connect {
     pub fn start(alias: String, source: LoginSource, expected: Option<String>) -> Self {
         let (tx, rx) = mpsc::channel(); let cancel = Arc::new(AtomicBool::new(false)); let worker_cancel = cancel.clone();
         if CONNECTING.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire).is_err() {
-            let _ = tx.send(Err("上次豆包连接仍在结束，请稍后重试".into())); return Self { rx, cancel };
+            let _ = tx.send(Err(crate::tr!("上次豆包连接仍在结束，请稍后重试", "Previous Doubao connection is still closing. Try again shortly").into())); return Self { rx, cancel };
         }
         std::thread::spawn(move || {
             let _slot = ConnectionSlot;
@@ -240,14 +240,14 @@ impl Connect {
                     #[cfg(windows)]
                     LoginSource::Local => login::local()?,
                     #[cfg(not(windows))]
-                    _ => return Err("豆包官网登录暂仅支持 Windows，也可使用 Cookie 连接".into()),
+                    _ => return Err(crate::tr!("豆包官网登录暂仅支持 Windows，也可使用 Cookie 连接", "Doubao website login is Windows-only for now; you can also connect with a Cookie").into()),
                 };
                 if let Some(expected) = &expected {
-                    if !same_login(&load_slot(expected)?, &header) { return Err("无法确认原豆包账号，请复制完整 Cookie，或切回原账号后重试".into()); }
+                    if !same_login(&load_slot(expected)?, &header) { return Err(crate::tr!("无法确认原豆包账号，请复制完整 Cookie，或切回原账号后重试", "Can't confirm the original Doubao account. Copy the full Cookie, or switch back to the original account and retry").into()); }
                 }
-                if worker_cancel.load(Ordering::Acquire) { return Err("已取消豆包连接".into()); }
+                if worker_cancel.load(Ordering::Acquire) { return Err(crate::tr!("已取消豆包连接", "Doubao connection cancelled").into()); }
                 let snapshot = request(&super::http_agent(), ENDPOINT, &header).map_err(|error| error.0)?;
-                if worker_cancel.load(Ordering::Acquire) { return Err("已取消豆包连接".into()); }
+                if worker_cancel.load(Ordering::Acquire) { return Err(crate::tr!("已取消豆包连接", "Doubao connection cancelled").into()); }
                 Ok(Validated { alias, header, snapshot, expected })
             })();
             let _ = tx.send(result);

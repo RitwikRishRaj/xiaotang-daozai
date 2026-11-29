@@ -167,7 +167,7 @@ impl App{
         self.mail.manage.pending.remove(&email);
         if !self.mail.accounts.iter().any(|a|a==&request.account){return;}
         let snapshot=match done.result{Ok(s)=>s,Err(error)=>{
-            self.mail.manage.errors.push(format!("{}：{error}",request.account.email));
+            self.mail.manage.errors.push(crate::tr!("{}：{error}", "{}: {error}";request.account.email));
             self.mail.manage.message=self.mail.manage.errors.join("；");return;
         }};
         let changed=self.mail.manage.data.get(&(email.clone(),request.folder)).is_some_and(|s|s.validity!=snapshot.validity);

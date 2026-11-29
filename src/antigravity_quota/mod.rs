@@ -25,11 +25,11 @@ pub enum Mode {
 impl Mode {
     pub(crate) fn label(self) -> &'static str {
         match self {
-            Self::Workspace => "Workspace 暂无可读取额度",
-            Self::WorkspaceDenied => "组织未开放访问",
+            Self::Workspace => crate::tr!("Workspace 暂无可读取额度", "No readable quota for Workspace yet"),
+            Self::WorkspaceDenied => crate::tr!("组织未开放访问", "Access not enabled by your organization"),
             Self::Enterprise => crate::tr!("企业共享额度", "Shared enterprise quota"),
-            Self::Cloud => "Google Cloud 按量计费",
-            Self::ApiKey => "API Key 模式",
+            Self::Cloud => crate::tr!("Google Cloud 按量计费", "Google Cloud pay-as-you-go"),
+            Self::ApiKey => crate::tr!("API Key 模式", "API key mode"),
         }
     }
 
@@ -88,12 +88,12 @@ pub(super) fn fetch(source: &Path) -> Result<super::Snapshot, (String, u64)> {
     {
         let exe = discover().ok_or((CLI_MISSING.into(), 0))?;
         if source != exe {
-            return Err(("Antigravity CLI 位置已变化，请重新连接".into(), 0));
+            return Err((crate::tr!("Antigravity CLI 位置已变化，请重新连接", "Antigravity CLI location changed. Reconnect").into(), 0));
         }
         let exe = exe.canonicalize().map_err(|_| (CLI_MISSING.into(), 0))?;
         let _verified_file = lock_official_cli(&exe).ok_or((CLI_UNTRUSTED.into(), 0))?;
         let mut snapshot = super::Snapshot {
-            plan: "当前 CLI 账号".into(),
+            plan: crate::tr!("当前 CLI 账号", "Current CLI account").into(),
             ..Default::default()
         };
         let usage_report = cli::report(&exe, false);
@@ -106,7 +106,7 @@ pub(super) fn fetch(source: &Path) -> Result<super::Snapshot, (String, u64)> {
                 let credits = match cli::report(&exe, true) {
                     Ok(json) => parse::credits(&json),
                     Err(Failure::Login | Failure::UnsupportedMode(_)) => {
-                        return Err(("CLI 登录状态已变化，请确认当前账号后刷新".into(), 0))
+                        return Err((crate::tr!("CLI 登录状态已变化，请确认当前账号后刷新", "CLI sign-in changed. Check the current account, then refresh").into(), 0))
                     }
                     Err(_) => None,
                 };

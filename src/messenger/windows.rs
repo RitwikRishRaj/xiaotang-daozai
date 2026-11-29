@@ -32,7 +32,7 @@ pub(crate) fn frame_style(class:&str,style:u32,extended:u32)->bool{
     (style&frame==frame || (class.starts_with("Qt") || class=="Chrome_WidgetWin_1") && style&resizable==resizable)
         && extended&(WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE).0==0
 }
-pub fn describe_foreground()->String{unsafe{let window=GetForegroundWindow();format!("{:#x} {} 进程 {}",window.0 as usize,class_name(window),window_pid(window))}}
+pub fn describe_foreground()->String{unsafe{let window=GetForegroundWindow();crate::tr!("{:#x} {} 进程 {}", "{:#x} {} pid {}";window.0 as usize,class_name(window),window_pid(window))}}
 pub fn trace(line:impl AsRef<str>){crate::resources::append_log(&crate::model::config_dir().join("diagnostics"),"messenger-events",line.as_ref());}
 
 // 点岛上的提醒唤起客户端：各客户端把走过的步骤记在当前线程，结束时与结果合成一行写入
@@ -41,14 +41,14 @@ thread_local!{static WAKE_STEPS:std::cell::RefCell<Vec<String>>=const{std::cell:
 pub(crate) fn wake_step(line:impl Into<String>){WAKE_STEPS.with(|steps|steps.borrow_mut().push(line.into()));}
 /// 窗口当时的状态：是否还在、类名、隐藏 / 最小化、所属进程。
 pub(crate) fn describe_window(window:HWND)->String{unsafe{
-    if window.0.is_null() || !IsWindow(window).as_bool(){return format!("{:#x} 已不存在",window.0 as usize);}
-    format!("{:#x} {}{}{} 进程 {}",window.0 as usize,class_name(window),
-        if IsWindowVisible(window).as_bool(){""}else{" 隐藏"},if IsIconic(window).as_bool(){" 最小化"}else{""},window_pid(window))
+    if window.0.is_null() || !IsWindow(window).as_bool(){return crate::tr!("{:#x} 已不存在", "{:#x} no longer exists";window.0 as usize);}
+    crate::tr!("{:#x} {}{}{} 进程 {}", "{:#x} {}{}{} pid {}";window.0 as usize,class_name(window),
+        if IsWindowVisible(window).as_bool(){""}else{crate::tr!(" 隐藏", " hidden")},if IsIconic(window).as_bool(){crate::tr!(" 最小化", " minimized")}else{""},window_pid(window))
 }}
 fn wake_line(head:&str,steps:&[String],error:Option<&OpenError>,elapsed:Duration)->String{
-    let outcome=match error{None=>"已发出打开请求".to_string(),Some(error)=>format!("失败 {error:?}")};
+    let outcome=match error{None=>crate::tr!("已发出打开请求", "open request sent").to_string(),Some(error)=>crate::tr!("失败 {error:?}", "failed {error:?}";)};
     let steps=if steps.is_empty(){"-".to_string()}else{steps.join(" → ")};
-    format!("{head} → {steps} → 结果:{outcome} 用时{}ms",elapsed.as_millis())
+    crate::tr!("{head} → {steps} → 结果:{outcome} 用时{}ms", "{head} → {steps} → result:{outcome} took {}ms";elapsed.as_millis())
 }
 #[cfg(test)]
 thread_local!{static LAST_WAKE:std::cell::RefCell<String>=const{std::cell::RefCell::new(String::new())};}
@@ -315,15 +315,15 @@ impl Runtime {
             let enabled=(entry.client.adapter().enabled)(settings);
             let status=if !enabled || !settings.notifications{
                 entry.source=None;entry.retry=None;
-                if enabled{"未在监听 · 提醒总开关已关闭".to_string()}else{String::new()}
+                if enabled{crate::tr!("未在监听 · 提醒总开关已关闭", "Not listening · Master alert switch is off").to_string()}else{String::new()}
             }else{
                 if entry.source.is_none() && entry.retry.is_none_or(|at|at.elapsed()>=Duration::from_secs(10)){
                     match (entry.client.adapter().native.taskbar.unwrap())(ctx.clone()){
                         Ok(source)=>{entry.source=Some(source);entry.retry=None;}
-                        Err(error)=>{entry.retry=Some(Instant::now());entry.status=format!("{error} · 10 秒后重试");events.push(TaskbarEvent::Status(entry.client,entry.status.clone()));}
+                        Err(error)=>{entry.retry=Some(Instant::now());entry.status=crate::tr!("{error} · 10 秒后重试", "{error} · Retrying in 10 s";);events.push(TaskbarEvent::Status(entry.client,entry.status.clone()));}
                     }
                 }
-                if entry.source.is_some(){format!("正在监听 · {}任务栏闪动时提醒",entry.client.name())}else{entry.status.clone()}
+                if entry.source.is_some(){crate::tr!("正在监听 · {}任务栏闪动时提醒", "Listening · Alerts when {} flashes in the taskbar";entry.client.name())}else{entry.status.clone()}
             };
             if entry.status!=status{entry.status=status.clone();events.push(TaskbarEvent::Status(entry.client,status));}
             if let Some(source)=&entry.source{
@@ -358,7 +358,7 @@ impl Runtime {
             Ok(())=>Some(unread),
             Err(OpenError::Exited)=>None,
             Err(error)=>{
-                if !cfg!(test){trace(format!("登记 {} 账号 {} · 窗口 {:#x}：{error:?}",unread.source.name(),unread.pid,unread.window));}
+                if !cfg!(test){trace(crate::tr!("登记 {} 账号 {} · 窗口 {:#x}：{error:?}", "Register {} account {} · window {:#x}: {error:?}";unread.source.name(),unread.pid,unread.window));}
                 Some(Unread::of(unread.source))
             }
         }
@@ -431,11 +431,11 @@ fn resolve_open_target(target:Target,paths:&[String])->Result<Target,OpenError>{
     if !target.unread.source.adapter().native.strict_window || original_window_exists(target.unread){return Ok(target);}
     if Messenger::OFFICE.contains(&target.unread.source){
         if let Some(replacement)=super::desktop::rebuild_target(target,paths){
-            wake_step(format!("原主窗口已重建 · {:#x} → {:#x}",target.unread.window,replacement.unread.window));
+            wake_step(crate::tr!("原主窗口已重建 · {:#x} → {:#x}", "Original main window rebuilt · {:#x} → {:#x}";target.unread.window,replacement.unread.window));
             return Ok(replacement);
         }
     }
-    wake_step("原窗口已失效，无法确认唯一的替换主窗");
+    wake_step(crate::tr!("原窗口已失效，无法确认唯一的替换主窗", "Original window is gone; can't confirm a unique replacement main window"));
     Err(OpenError::Unavailable)
 }
 
@@ -454,7 +454,7 @@ impl OpenRequest {
     pub(crate) fn run_with_paths(self,paths:&[String])->Result<Target,OpenError>{
         WAKE_STEPS.with(|steps|steps.borrow_mut().clear());
         let started=Instant::now();
-        let head=format!("唤起 {} 账号 {} · 提醒窗口 {} · 允许托盘={}",
+        let head=crate::tr!("唤起 {} 账号 {} · 提醒窗口 {} · 允许托盘={}", "Wake {} account {} · alert window {} · allow tray={}";
             self.unread.source.name(),self.unread.pid,describe_window(HWND(self.unread.window as *mut _)),self.allow_tray);
         let result=self.attempt(paths);
         let steps=WAKE_STEPS.with(|steps|std::mem::take(&mut *steps.borrow_mut()));
@@ -467,22 +467,22 @@ impl OpenRequest {
     fn attempt(self,paths:&[String])->Result<Target,OpenError>{
         use windows::Win32::{Foundation::WAIT_OBJECT_0,System::Threading::WaitForSingleObject};
         let Some(target)=self.target else{
-            wake_step("提醒未登记到账号进程");
+            wake_step(crate::tr!("提醒未登记到账号进程", "Alert not registered to an account process"));
             validate_unread_with(self.unread,client_processes)?;
             return Err(if self.unread.pid==0{OpenError::Unidentified}else{OpenError::Unavailable});
         };
-        if target.unread!=self.unread{wake_step("登记的账号与提醒不一致");return Err(OpenError::Unavailable);}
+        if target.unread!=self.unread{wake_step(crate::tr!("登记的账号与提醒不一致", "Registered account doesn't match the alert"));return Err(OpenError::Unavailable);}
         // 句柄保留到整个唤起结束，不能因提醒被关闭而提前允许进程号复用。
-        let process=check_process(target).inspect_err(|error|wake_step(format!("账号进程检查未通过 {error:?}")))?;
+        let process=check_process(target).inspect_err(|error|wake_step(crate::tr!("账号进程检查未通过 {error:?}", "Account process check failed {error:?}";)))?;
         let target=resolve_open_target(target,paths)?;
         let adapter=self.unread.source.adapter().native;
-        if !(adapter.ready)(target){wake_step("客户端尚未就绪");return Err(OpenError::Unavailable);}
+        if !(adapter.ready)(target){wake_step(crate::tr!("客户端尚未就绪", "Client not ready yet"));return Err(OpenError::Unavailable);}
         let result=if let Some(shortcut)=self.shortcut {
             crate::wechat::open_wechat(target.unread,paths,self.allow_tray,Some(shortcut)).map(|_|target)
         } else {
             (adapter.open)(target,paths,self.allow_tray)
         };
-        if unsafe{WaitForSingleObject(*process,0)==WAIT_OBJECT_0}{wake_step("唤起过程中账号进程已退出");Err(OpenError::Exited)}else{result}
+        if unsafe{WaitForSingleObject(*process,0)==WAIT_OBJECT_0}{wake_step(crate::tr!("唤起过程中账号进程已退出", "Account process exited during wake"));Err(OpenError::Exited)}else{result}
     }
 }
 fn validate_unread_with(unread:Unread,discover:impl FnMut(Messenger)->Option<Vec<u32>>)->Result<(),OpenError>{

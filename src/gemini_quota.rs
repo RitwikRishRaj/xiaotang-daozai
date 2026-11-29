@@ -23,7 +23,7 @@ pub fn parse(value:&Value)->Result<Snapshot,String>{
         let used=pool["percentageUsed"].as_f64().filter(|n|n.is_finite() && *n>=0.0)?;
         Some(Window{label:label.into(),seconds:Some(seconds),remaining:(100.0-used*100.0).clamp(0.0,100.0) as f32,reset:super::reset(&pool["gxu"]["windowRefreshesAt"]),amount:None})
     }).collect::<Vec<_>>();
-    if windows.is_empty(){return Err("此 Google 账号暂未提供 Gemini 订阅额度".into());}
+    if windows.is_empty(){return Err(crate::tr!("此 Google 账号暂未提供 Gemini 订阅额度", "This Google account has no Gemini subscription quota yet").into());}
     Ok(Snapshot{plan:if usage["subscriptionTier"]=="TIER1"{"AI Pro"}else{""}.into(),windows,extra:vec![],at:chrono::Utc::now().timestamp(),..Default::default()})
 }
 fn decode(raw:&str)->Result<Snapshot,String>{
@@ -33,14 +33,14 @@ fn decode(raw:&str)->Result<Snapshot,String>{
 }
 fn email(raw:&str)->Result<String,String>{
     let value=raw.trim().to_ascii_lowercase();
-    if value.len()>254 || !value.is_ascii() || value.chars().any(char::is_whitespace) || value.split('@').count()!=2 || !value.split('@').all(|s|!s.is_empty()) {return Err("请填写这个 Google 账号的完整邮箱".into());}
+    if value.len()>254 || !value.is_ascii() || value.chars().any(char::is_whitespace) || value.split('@').count()!=2 || !value.split('@').all(|s|!s.is_empty()) {return Err(crate::tr!("请填写这个 Google 账号的完整邮箱", "Enter the full email of this Google account").into());}
     Ok(value)
 }
 fn slot(email:&str)->String{ring::digest::digest(&ring::digest::SHA256,email.as_bytes()).as_ref().iter().map(|b|format!("{b:02x}")).collect()}
 fn cookie(raw:&str)->Result<String,String>{
     let raw=raw.trim();let raw=raw.strip_prefix("Cookie:").or_else(||raw.strip_prefix("cookie:")).unwrap_or(raw).trim();
-    if raw.is_empty() || raw.len()>32768 || !raw.is_ascii() || raw.bytes().any(|b|b<32 || b==127){return Err("请粘贴有效的 Cookie 请求头".into());}
-    if !raw.split(';').any(|part|part.trim().split_once('=').is_some_and(|(name,value)|matches!(name,"SID"|"__Secure-1PSID"|"__Secure-3PSID") && !value.is_empty())){return Err("Cookie 中没有 Google 登录会话，请重新复制".into());}
+    if raw.is_empty() || raw.len()>32768 || !raw.is_ascii() || raw.bytes().any(|b|b<32 || b==127){return Err(crate::tr!("请粘贴有效的 Cookie 请求头", "Paste a valid Cookie request header").into());}
+    if !raw.split(';').any(|part|part.trim().split_once('=').is_some_and(|(name,value)|matches!(name,"SID"|"__Secure-1PSID"|"__Secure-3PSID") && !value.is_empty())){return Err(crate::tr!("Cookie 中没有 Google 登录会话，请重新复制", "No Google sign-in session in the Cookie. Please copy it again").into());}
     Ok(raw.into())
 }
 struct Session {email:String,cookie:String}
@@ -59,14 +59,14 @@ fn request(agent:&ureq::Agent,url:&str,session:&Session)->Result<Snapshot,(Strin
     for _ in 0..3{
     let response=agent.get(&current).set("Cookie",&session.cookie).set("Accept","application/json").set("Referer","https://gemini.google.com/usage").set("User-Agent","Mozilla/5.0 Daozai").call().map_err(|e|match e{
         ureq::Error::Status(401|403,_)=>(LOGIN_ERROR.into(),0),
-        ureq::Error::Status(429,r)=>("Gemini 请求过于频繁，稍后自动重试".into(),r.header("Retry-After").and_then(|s|s.parse().ok()).unwrap_or(180).clamp(30,3600)),
-        ureq::Error::Status(n,_)=>(format!("Gemini 额度服务暂不可用（{n}）"),60),
-        _=>("无法连接 Gemini，请检查网络或代理".into(),30)
+        ureq::Error::Status(429,r)=>(crate::tr!("Gemini 请求过于频繁，稍后自动重试", "Too many Gemini requests. Will retry automatically later").into(),r.header("Retry-After").and_then(|s|s.parse().ok()).unwrap_or(180).clamp(30,3600)),
+        ureq::Error::Status(n,_)=>(crate::tr!("Gemini 额度服务暂不可用（{n}）", "Gemini quota service unavailable ({n})";),60),
+        _=>(crate::tr!("无法连接 Gemini，请检查网络或代理", "Can't connect to Gemini. Check your network or proxy").into(),30)
     })?;
     if (300..400).contains(&response.status()){
         current=response.header("Location").and_then(|to|redirect_target(&current,to)).ok_or_else(||(LOGIN_ERROR.into(),0))?;continue;
     }
-    let mut body=String::new();response.into_reader().take(1024*1024).read_to_string(&mut body).map_err(|_|("读取 Gemini 额度失败".into(),30))?;
+    let mut body=String::new();response.into_reader().take(1024*1024).read_to_string(&mut body).map_err(|_|(crate::tr!("读取 Gemini 额度失败", "Failed to read Gemini quota").into(),30))?;
     return decode(&body).map_err(|e|(e,60));
     }
     Err((LOGIN_ERROR.into(),0))
@@ -80,24 +80,24 @@ pub(super) fn protect(raw:&[u8],encrypt:bool)->Result<Vec<u8>,String>{
     use windows::Win32::{Foundation::{HLOCAL,LocalFree},Security::Cryptography::{CryptProtectData,CryptUnprotectData,CRYPT_INTEGER_BLOB,CRYPTPROTECT_UI_FORBIDDEN}};
     let input=CRYPT_INTEGER_BLOB{cbData:raw.len().try_into().map_err(|_|LOGIN_ERROR)?,pbData:raw.as_ptr().cast_mut()};let mut output=CRYPT_INTEGER_BLOB::default();
     unsafe{
-        if encrypt{CryptProtectData(&input,None,None,None,None,CRYPTPROTECT_UI_FORBIDDEN,&mut output)}else{CryptUnprotectData(&input,None,None,None,None,CRYPTPROTECT_UI_FORBIDDEN,&mut output)}.map_err(|_|"无法访问 Windows 安全保存的登录会话")?;
+        if encrypt{CryptProtectData(&input,None,None,None,None,CRYPTPROTECT_UI_FORBIDDEN,&mut output)}else{CryptUnprotectData(&input,None,None,None,None,CRYPTPROTECT_UI_FORBIDDEN,&mut output)}.map_err(|_|crate::tr!("无法访问 Windows 安全保存的登录会话", "Can't access the sign-in session saved securely by Windows"))?;
         let bytes=std::slice::from_raw_parts(output.pbData,output.cbData as usize).to_vec();let _=LocalFree(HLOCAL(output.pbData.cast()));Ok(bytes)
     }
 }
 #[cfg(not(windows))]
-pub(super) fn protect(_raw:&[u8],_encrypt:bool)->Result<Vec<u8>,String>{Err("当前系统暂不支持安全保存登录会话".into())}
+pub(super) fn protect(_raw:&[u8],_encrypt:bool)->Result<Vec<u8>,String>{Err(crate::tr!("当前系统暂不支持安全保存登录会话", "This system doesn't support saving sign-in sessions securely yet").into())}
 fn save(session:&Session)->Result<String,String>{
     let slot=slot(&session.email);let path=session_path(&slot)?;
     let raw=json!({"email":session.email,"cookie":session.cookie}).to_string();let encrypted=protect(raw.as_bytes(),true)?;
-    fs::create_dir_all(path.parent().unwrap()).map_err(|_|"无法保存 Gemini 登录")?;
-    crate::model::atomic_write(&path,&encrypted).map_err(|_|"无法保存 Gemini 登录")?;Ok(slot)
+    fs::create_dir_all(path.parent().unwrap()).map_err(|_|crate::tr!("无法保存 Gemini 登录", "Couldn't save Gemini sign-in"))?;
+    crate::model::atomic_write(&path,&encrypted).map_err(|_|crate::tr!("无法保存 Gemini 登录", "Couldn't save Gemini sign-in"))?;Ok(slot)
 }
 fn load(account:&Account)->Result<Session,String>{
     let expected=account.slot.as_deref().ok_or(LOGIN_ERROR)?;let path=session_path(expected)?;
     let raw=fs::read(path).map_err(|_|LOGIN_ERROR)?;let raw=protect(&raw,false)?;
     let value:Value=serde_json::from_slice(&raw).map_err(|_|LOGIN_ERROR)?;
     let email=email(value["email"].as_str().ok_or(LOGIN_ERROR)?)?;
-    if slot(&email)!=expected{return Err("Gemini 账号不一致，请重新连接".into());}
+    if slot(&email)!=expected{return Err(crate::tr!("Gemini 账号不一致，请重新连接", "Gemini account mismatch. Please reconnect").into());}
     Ok(Session{email,cookie:cookie(value["cookie"].as_str().ok_or(LOGIN_ERROR)?)?})
 }
 pub fn forget(account:&Account){if let Some(path)=account.slot.as_deref().and_then(|s|session_path(s).ok()){let _=fs::remove_file(path);}}
@@ -116,10 +116,10 @@ impl Connect {
                 #[cfg(windows)]{browser::login(&address,&stopped)?}
                 #[cfg(not(windows))]{return Err("Chrome 原生连接暂仅支持 Windows，可使用手动 Cookie 连接".into());}
             };
-            if stopped.load(Ordering::Relaxed){return Err("已取消 Gemini 连接".into());}
-            if expected.as_deref().is_some_and(|s|s!=slot(&session.email)){return Err("当前浏览器是另一个 Google 账号，请切回原账号后重新连接".into());}
+            if stopped.load(Ordering::Relaxed){return Err(crate::tr!("已取消 Gemini 连接", "Gemini connection canceled").into());}
+            if expected.as_deref().is_some_and(|s|s!=slot(&session.email)){return Err(crate::tr!("当前浏览器是另一个 Google 账号，请切回原账号后重新连接", "The browser is on a different Google account. Switch back to the original account and reconnect").into());}
             let snapshot=request(&super::http_agent(),&request_url(&session.email),&session).map_err(|e|e.0)?;
-            if stopped.load(Ordering::Relaxed){return Err("已取消 Gemini 连接".into());}
+            if stopped.load(Ordering::Relaxed){return Err(crate::tr!("已取消 Gemini 连接", "Gemini connection canceled").into());}
             let slot=slot(&session.email);let label=if alias.trim().is_empty(){format!("Gemini · {}",session.email)}else{alias.trim().into()};
             Ok(Connected{slot,label,snapshot,session})
         })();let _=tx.send(result);});Self{rx,cancel}
@@ -133,7 +133,7 @@ impl Drop for Connect {fn drop(&mut self){self.cancel.store(true,Ordering::Relax
 #[cfg(test)]
 pub(crate) fn simulated_connected()->Connected{
     let session=Session{email:"synthetic@example.com".into(),cookie:"SID=synthetic-only".into()};
-    Connected{slot:slot(&session.email),label:"Gemini 测试".into(),snapshot:Snapshot::default(),session}
+    Connected{slot:slot(&session.email),label:crate::tr!("Gemini 测试", "Gemini test").into(),snapshot:Snapshot::default(),session}
 }
 
 #[cfg(test)]

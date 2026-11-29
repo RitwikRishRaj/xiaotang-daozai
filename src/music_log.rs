@@ -43,12 +43,12 @@ pub(crate) fn file_version(path:&str)->String {
     let path=HSTRING::from(path);
     unsafe {
         let size=GetFileVersionInfoSizeW(&path,None);
-        if size==0 || size>1<<20 {return "未知".into();}
+        if size==0 || size>1<<20 {return crate::tr!("未知", "Unknown").into();}
         let mut data=vec![0u8;size as usize];
-        if GetFileVersionInfoW(&path,0,size,data.as_mut_ptr().cast()).is_err() {return "未知".into();}
+        if GetFileVersionInfoW(&path,0,size,data.as_mut_ptr().cast()).is_err() {return crate::tr!("未知", "Unknown").into();}
         let mut info=std::ptr::null_mut();let mut length=0;
         if !VerQueryValueW(data.as_ptr().cast(),w!("\\"),&mut info,&mut length).as_bool() || info.is_null()
-            || (length as usize)<std::mem::size_of::<VS_FIXEDFILEINFO>() {return "未知".into();}
+            || (length as usize)<std::mem::size_of::<VS_FIXEDFILEINFO>() {return crate::tr!("未知", "Unknown").into();}
         let info=&*(info as *const VS_FIXEDFILEINFO);
         format!("{}.{}.{}.{}",info.dwFileVersionMS>>16,info.dwFileVersionMS&0xffff,info.dwFileVersionLS>>16,info.dwFileVersionLS&0xffff)
     }
@@ -68,8 +68,8 @@ pub(crate) fn player(source:&str) {
         let Some(path)=super::player_process::image_path(pid) else{continue;};
         let version=file_version(&path);
         super::music_compat::set_version(exe,&version);
-        if changed(&format!("播放器 · {exe} pid{pid}"),&version) {
-            write(&format!("播放器 · {source} → {exe} 版本{version}"));
+        if changed(&crate::tr!("播放器 · {exe} pid{pid}", "Player · {exe} pid{pid}";),&version) {
+            write(&crate::tr!("播放器 · {source} → {exe} 版本{version}", "Player · {source} → {exe} version {version}";));
         }
         break;
     }

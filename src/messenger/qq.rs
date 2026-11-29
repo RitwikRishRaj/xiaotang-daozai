@@ -9,25 +9,25 @@ pub(crate) const ADAPTER:NativeAdapter=NativeAdapter{paths,main_frame,accounts:S
 fn main_frame(class:&str,style:u32,extended:u32)->bool{matches!(class,"Chrome_WidgetWin_1"|"TXGuiFoundation") && frame_style(class,style,extended)}
 fn open(unread:Unread,paths:&[String],_:bool)->Result<(),OpenError>{unsafe{
     let window=HWND(unread.window as *mut _);
-    if unread.window==0 || !IsWindow(window).as_bool() || window_pid(window)!=unread.pid{wake_step("提醒窗口已不属于该账号");return Err(OpenError::Unavailable);}
+    if unread.window==0 || !IsWindow(window).as_bool() || window_pid(window)!=unread.pid{wake_step(crate::tr!("提醒窗口已不属于该账号", "Reminder window no longer belongs to this account"));return Err(OpenError::Unavailable);}
     let target=if usable_main_frame(window,unread.source) && matches(window,paths){Some(window)}else{visible_main_window_of(unread.pid,unread.source,paths)};
     if let Some(target)=target{
-        wake_step(format!("切前台 {}",describe_window(target)));
+        wake_step(crate::tr!("切前台 {}", "Bring to front {}";describe_window(target)));
         if IsIconic(target).as_bool(){let _=ShowWindowAsync(target,SW_RESTORE);}
-        if SetForegroundWindow(target).as_bool(){wake_step("系统已接受");return Ok(());}
-        wake_step("系统拒绝切前台");
-    }else{wake_step("没有可见的 QQ 主窗口");}
+        if SetForegroundWindow(target).as_bool(){wake_step(crate::tr!("系统已接受", "System accepted"));return Ok(());}
+        wake_step(crate::tr!("系统拒绝切前台", "System refused to bring to front"));
+    }else{wake_step(crate::tr!("没有可见的 QQ 主窗口", "No visible QQ main window"));}
     if class_name(window)=="Electron_NotifyIconHostWindow" && matches(window,paths){
         let icons=host_icons(&[(unread.pid,window)],unread.pid);
         if let [(_,id)]=icons.as_slice(){
-            wake_step(format!("点击 QQ 托盘图标 {id}"));
+            wake_step(crate::tr!("点击 QQ 托盘图标 {id}", "Clicking QQ tray icon {id}";));
             for event in [WM_LBUTTONDOWN,WM_LBUTTONUP,WM_LBUTTONDBLCLK,WM_LBUTTONUP]{
-                PostMessageW(window,WM_APP+1,WPARAM(*id as usize),LPARAM(event as isize)).map_err(|_|{wake_step("托盘消息发送失败");OpenError::Failed("QQ 托盘暂时无法响应".into())})?;
+                PostMessageW(window,WM_APP+1,WPARAM(*id as usize),LPARAM(event as isize)).map_err(|_|{wake_step(crate::tr!("托盘消息发送失败", "Failed to send tray message"));OpenError::Failed(crate::tr!("QQ 托盘暂时无法响应", "QQ tray is not responding right now").into())})?;
             }
             return Ok(());
         }
-        wake_step(format!("托盘宿主窗口里有 {} 个该账号的图标，无法确定点哪个",icons.len()));
-    }else{wake_step(format!("提醒窗口不是 QQ 托盘宿主（{}）",class_name(window)));}
+        wake_step(crate::tr!("托盘宿主窗口里有 {} 个该账号的图标，无法确定点哪个", "Tray host window has {} icons for this account; can't tell which to click";icons.len()));
+    }else{wake_step(crate::tr!("提醒窗口不是 QQ 托盘宿主（{}）", "Alert window is not the QQ tray host ({})";class_name(window)));}
     Err(OpenError::Unavailable)
 }}
 

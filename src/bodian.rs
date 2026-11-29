@@ -106,7 +106,7 @@ impl Target {
             }
             // 波点在运行但播放组件不是已适配的版本：歌名仍可来自系统媒体会话，进度和歌词读不到。
             if target.events!=0 && target.mpv!=0 {
-                super::music_compat::set("bodian_pc.exe",super::music_compat::Item::Reader,super::music_compat::Support::Unavailable("播放组件版本不在适配表里（已适配波点 1.1.7）".into()));
+                super::music_compat::set("bodian_pc.exe",super::music_compat::Item::Reader,super::music_compat::Support::Unavailable(crate::tr!("播放组件版本不在适配表里（已适配波点 1.1.7）", "Playback component version not in the compatibility table (supports Bodian 1.1.7)").into()));
                 if process.stamp(target.events).is_some_and(|stamp|stamp<0x69fea10a) {super::music_compat::outdated("bodian_pc.exe");}
             }
         }

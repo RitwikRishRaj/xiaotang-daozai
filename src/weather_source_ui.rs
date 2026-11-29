@@ -110,7 +110,7 @@ impl State {
             Ok(client)=>{
                 self.host=client.host.clone();self.draft_gate=Some(client.gate.clone());
                 if !cfg!(test){self.testing=Some(qweather::spawn(move||{client.test()?;Ok(client)}));}
-                else {self.message=Some(("测试使用模拟响应，不发送真实请求。",false));}
+                else {self.message=Some((crate::tr!("测试使用模拟响应，不发送真实请求。", "Tests use mock responses; no real requests are sent."),false));}
             },
         }
     }

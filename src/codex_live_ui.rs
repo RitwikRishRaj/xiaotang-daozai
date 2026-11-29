@@ -125,7 +125,7 @@ impl Panel {
                 }
                 ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
                     if ui
-                        .add_enabled(index + 1 < current.len(), egui::Button::new("下一条"))
+                        .add_enabled(index + 1 < current.len(), egui::Button::new(crate::tr!("下一条", "Next")))
                         .clicked()
                     {
                         self.select(Some(current[index + 1].id));

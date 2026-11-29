@@ -37,22 +37,22 @@ unsafe fn visible_wechat_window(unread:Unread,paths:&[String],check_owner:bool)-
 pub(crate) fn open_wechat(unread:Unread,paths:&[String],allow_tray:bool,shortcut:Option<WechatWakeShortcut>)->Result<(),OpenError>{
     unsafe{
         if let Some(target)=visible_wechat_window(unread,paths,shortcut.is_some()){
-            wake_step(format!("切前台 {}",describe_window(target)));
-            if IsIconic(target).as_bool(){ShowWindowAsync(target,SW_RESTORE).ok().map_err(|_|{wake_step("还原最小化窗口失败");OpenError::Failed("请从任务栏打开微信".into())})?;}
-            if SetForegroundWindow(target).as_bool(){wake_step("系统已接受");return Ok(());}
-            wake_step("系统拒绝切前台");
-        }else{wake_step("没有该账号可见的微信主窗口");}
+            wake_step(crate::tr!("切前台 {}", "Bring to front {}";describe_window(target)));
+            if IsIconic(target).as_bool(){ShowWindowAsync(target,SW_RESTORE).ok().map_err(|_|{wake_step(crate::tr!("还原最小化窗口失败", "Failed to restore minimized window"));OpenError::Failed(crate::tr!("请从任务栏打开微信", "Open WeChat from the taskbar").into())})?;}
+            if SetForegroundWindow(target).as_bool(){wake_step(crate::tr!("系统已接受", "System accepted"));return Ok(());}
+            wake_step(crate::tr!("系统拒绝切前台", "System refused to bring to front"));
+        }else{wake_step(crate::tr!("没有该账号可见的微信主窗口", "No visible main window for this account"));}
     }
     let shortcut_sent=shortcut.is_some_and(|shortcut|unsafe{send_wechat_shortcut(unread,paths,shortcut)});
     if shortcut_sent{
         if wait_for_wechat_foreground(unread,paths,Duration::from_millis(400)){
-            wake_step("快捷键已将目标账号唤到前台");return Ok(());
+            wake_step(crate::tr!("快捷键已将目标账号唤到前台", "Hotkey brought the target account to the foreground"));return Ok(());
         }
-        wake_step("快捷键未在等待期间唤到前台");
+        wake_step(crate::tr!("快捷键未在等待期间唤到前台", "Hotkey did not bring it to the foreground while waiting"));
     }
-    if !allow_tray{wake_step("未开启从托盘唤起");return Err(OpenError::Failed("请从任务栏或托盘打开微信".into()));}
+    if !allow_tray{wake_step(crate::tr!("未开启从托盘唤起", "Tray activation is disabled"));return Err(OpenError::Failed(crate::tr!("请从任务栏或托盘打开微信", "Open WeChat from the taskbar or system tray").into()));}
     // 托盘唤起的每一步记在 wechat-tray.log（失败时写入，失败代码 T0–T5 同时出现在唤起结果里）。
-    wake_step("改从托盘唤起");
+    wake_step(crate::tr!("改从托盘唤起", "Switching to tray activation"));
     if shortcut_sent{return open_wechat_from_tray_impl(unread,true).map_err(OpenError::Failed);}
     wechat_in_tray(unread).map_err(OpenError::Failed)?;
     open_wechat_from_tray(unread).map_err(OpenError::Failed)
@@ -66,17 +66,17 @@ fn single_shortcut_account(unread:Unread,hosts:&[(u32,HWND)])->bool{
 unsafe fn send_wechat_shortcut(unread:Unread,paths:&[String],shortcut:WechatWakeShortcut)->bool{
     use windows::Win32::UI::Input::KeyboardAndMouse::*;
     if !single_shortcut_account(unread,&tray_hosts(paths)) || visible_wechat_window(unread,paths,true).is_some(){
-        wake_step("未发送快捷键：无法确认唯一的隐藏微信账号");return false;
+        wake_step(crate::tr!("未发送快捷键：无法确认唯一的隐藏微信账号", "Hotkey not sent: could not identify a unique hidden WeChat account"));return false;
     }
     let key=VIRTUAL_KEY(shortcut.key);
     if [VK_CONTROL,VK_MENU,VK_SHIFT,VK_LWIN,VK_RWIN,key].into_iter().any(|key|GetAsyncKeyState(i32::from(key.0))<0){
-        wake_step("未发送快捷键：组合键或修饰键正在按下");return false;
+        wake_step(crate::tr!("未发送快捷键：组合键或修饰键正在按下", "Hotkey not sent: a key combination or modifier key is already pressed"));return false;
     }
     let events=shortcut_inputs(shortcut);
     let size=std::mem::size_of::<INPUT>() as i32;
     let sent=SendInput(&events,size) as usize;
-    if sent==events.len(){wake_step("已发送微信唤起快捷键");return true;}
-    wake_step(format!("快捷键输入未完整送达：{sent}/{}",events.len()));
+    if sent==events.len(){wake_step(crate::tr!("已发送微信唤起快捷键", "Sent the WeChat activation hotkey"));return true;}
+    wake_step(crate::tr!("快捷键输入未完整送达：{sent}/{}", "Hotkey input was not fully delivered: {sent}/{}";events.len()));
     // 若只送入一部分，释放已经按下且尚未释放的键。主键已按下时仍要等待微信处理。
     let presses=events.len()/2;
     let held=sent.min(events.len().saturating_sub(sent));
@@ -156,15 +156,15 @@ impl TrayLog {
         let key=w!("SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion");
         let build=registry_string(HKEY_LOCAL_MACHINE,key,w!("CurrentBuild")).unwrap_or_default();
         let display=registry_string(HKEY_LOCAL_MACHINE,key,w!("DisplayVersion")).unwrap_or_default();
-        Self(vec![format!("岛仔 {} · Windows 内部版本 {build} ({display}) · 账号进程 {} · 闪动窗口 {:#x}",env!("CARGO_PKG_VERSION"),unread.pid,unread.window)])
+        Self(vec![crate::tr!("岛仔 {} · Windows 内部版本 {build} ({display}) · 账号进程 {} · 闪动窗口 {:#x}", "Daozai {} · Windows build {build} ({display}) · account process {} · flashing window {:#x}";env!("CARGO_PKG_VERSION"),unread.pid,unread.window)])
     }
     fn step(&mut self,line:impl Into<String>){self.0.push(line.into());}
     /// 写入日志并返回给用户看的提示（带错误码，便于反馈）。
     fn fail(&mut self,code:&str,reason:&str)->String{
-        self.step(format!("失败 {code}：{reason}"));
+        self.step(crate::tr!("失败 {code}：{reason}", "Failed {code}: {reason}";));
         let directory=crate::model::config_dir().join("diagnostics");
         let saved=std::fs::create_dir_all(&directory).and_then(|_|std::fs::write(directory.join("wechat-tray.log"),self.0.join("\n")+"\n")).is_ok();
-        if saved {format!("未能唤起微信（{code}），请从托盘打开；诊断已记录")} else {format!("未能唤起微信（{code}），请从托盘打开")}
+        if saved {crate::tr!("未能唤起微信（{code}），请从托盘打开；诊断已记录", "Couldn't open WeChat ({code}); open it from the system tray; diagnostics saved";)} else {crate::tr!("未能唤起微信（{code}），请从托盘打开", "Couldn't open WeChat ({code}); open it from the system tray";)}
     }
 }
 
@@ -194,7 +194,7 @@ unsafe fn tray_account(pid:u32,paths:&[String],log:&mut TrayLog)->Option<TrayAcc
     owners.sort_unstable();owners.dedup();
     let mine=account_tray_pid(pid,&owners,&parent_processes())?;
     let icons=host_icons(&hosts,mine);
-    log.step(format!("闪动进程 {pid} 对应托盘进程 {mine}，共 {} 个托盘进程，目标图标 {} 个",owners.len(),icons.len()));
+    log.step(crate::tr!("闪动进程 {pid} 对应托盘进程 {mine}，共 {} 个托盘进程，目标图标 {} 个", "The flashing process {pid} maps to tray process {mine}; {} tray processes, {} matching icons";owners.len(),icons.len()));
     let icon=match icons.as_slice(){[]=>None,[one]=>Some(*one),_=>return None};
     Some(TrayAccount{pid:mine,hosts,icon})
 }
@@ -231,15 +231,15 @@ unsafe fn account_main_window(pid:u32,source:crate::app::Messenger,paths:&[Strin
 
 /// 该账号缩在托盘（没有可见主窗口，但有托盘图标）时返回 Ok；否则返回给用户的提示，并记录诊断。
 pub fn wechat_in_tray(unread:crate::app::Unread)->Result<(),String>{
-    if unread.source!=crate::app::Messenger::Wechat {return Err("请从任务栏或托盘打开微信".into());}
+    if unread.source!=crate::app::Messenger::Wechat {return Err(crate::tr!("请从任务栏或托盘打开微信", "Open WeChat from the taskbar or system tray").into());}
     let paths=client_paths(unread.source);
     let mut log=TrayLog::new(unread);
     unsafe{
         // 双开时可能查不到本账号图标的位置，此时由唤起流程用排除法定位，这里只要求找到它的托盘窗口。
-        let Some(account)=tray_account(unread.pid,&paths,&mut log) else {return Err(log.fail("T1","未找到该账号的微信托盘窗口"));};
+        let Some(account)=tray_account(unread.pid,&paths,&mut log) else {return Err(log.fail("T1",crate::tr!("未找到该账号的微信托盘窗口", "No WeChat tray window found for this account")));};
         let pid=account.pid;
         if let Some(main)=visible_main_window_of(pid,unread.source,&paths).or_else(||account_main_window(unread.pid,unread.source,&paths)){
-            return Err(log.fail("T0",&format!("微信主窗口仍可见（{} {:#x}），但未能切到前台",class_name(main),main.0 as usize)));
+            return Err(log.fail("T0",&crate::tr!("微信主窗口仍可见（{} {:#x}），但未能切到前台", "WeChat's main window is still visible ({} {:#x}), but couldn't bring it to the foreground";class_name(main),main.0 as usize)));
         }
     }
     Ok(())
@@ -327,13 +327,13 @@ pub fn open_wechat_from_tray(unread:crate::app::Unread)->Result<(),String>{
 fn open_wechat_from_tray_impl(unread:Unread,shortcut_sent:bool)->Result<(),String>{
     use windows::{core::Interface,Win32::{Foundation::RECT,System::Com::*,UI::{Accessibility::*,HiDpi::*}}};
     let mut log=TrayLog::new(unread);
-    if unread.source!=crate::app::Messenger::Wechat {return Err(log.fail("T1","不是微信提醒"));}
+    if unread.source!=crate::app::Messenger::Wechat {return Err(log.fail("T1",crate::tr!("不是微信提醒", "This isn't a WeChat alert")));}
     let paths=client_paths(unread.source);
     unsafe {
         let confirmed=|pid:u32,log:&mut TrayLog|{
             let account_unread=Unread{pid,..unread};
             if wait_for_wechat_foreground(account_unread,&paths,Duration::from_secs(2)){return Ok(());}
-            Err(log.fail("T5","未确认目标账号的主窗口已到前台"))
+            Err(log.fail("T5",crate::tr!("未确认目标账号的主窗口已到前台", "Could not confirm that the target account's main window is in the foreground")))
         };
         // 超时后快捷键仍可能生效。提前接管已经显示的主窗，避免再按一次微信托盘按钮。
         let finish_shortcut=|log:&mut TrayLog|{
@@ -343,27 +343,27 @@ fn open_wechat_from_tray_impl(unread:Unread,shortcut_sent:bool)->Result<(),Strin
                 if IsIconic(window).as_bool(){let _=ShowWindowAsync(window,SW_RESTORE);}
                 let _=SetForegroundWindow(window);
             }
-            wake_step("托盘回退期间发现目标账号的主窗口已显示");
+            wake_step(crate::tr!("托盘回退期间发现目标账号的主窗口已显示", "The target account's main window became visible during tray fallback"));
             Some(confirmed(unread.pid,log))
         };
         if let Some(result)=finish_shortcut(&mut log){return result;}
         let _=SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         let _=CoInitializeEx(None,COINIT_MULTITHREADED);
-        let Some(account)=tray_account(unread.pid,&paths,&mut log) else {return Err(log.fail("T1","未找到该账号的微信托盘窗口"));};
-        let Ok(ui)=CoCreateInstance::<_,IUIAutomation>(&CUIAutomation8,None,CLSCTX_INPROC_SERVER) else {return Err(log.fail("T2","无法创建系统无障碍接口"));};
+        let Some(account)=tray_account(unread.pid,&paths,&mut log) else {return Err(log.fail("T1",crate::tr!("未找到该账号的微信托盘窗口", "No WeChat tray window found for this account")));};
+        let Ok(ui)=CoCreateInstance::<_,IUIAutomation>(&CUIAutomation8,None,CLSCTX_INPROC_SERVER) else {return Err(log.fail("T2",crate::tr!("无法创建系统无障碍接口", "Could not create the system accessibility interface")));};
         // 新系统的任务栏较复杂，800ms 可能来不及遍历完。
         if let Ok(timed)=ui.cast::<IUIAutomation2>(){let _=timed.SetConnectionTimeout(2500);let _=timed.SetTransactionTimeout(2500);}
-        let Ok(all)=ui.CreateTrueCondition() else {return Err(log.fail("T2","无障碍查询条件创建失败"));};
+        let Ok(all)=ui.CreateTrueCondition() else {return Err(log.fail("T2",crate::tr!("无障碍查询条件创建失败", "Failed to create the accessibility query condition")));};
         let describe_element=|item:&IUIAutomationElement|format!("{} · {} · {}{}",
             item.CurrentAutomationId().map(|s|s.to_string()).unwrap_or_default(),item.CurrentClassName().map(|s|s.to_string()).unwrap_or_default(),
             item.CurrentBoundingRectangle().map(show_rect).unwrap_or_default(),
-            if item.GetCurrentPatternAs::<IUIAutomationInvokePattern>(UIA_InvokePatternId).is_ok(){" · 可按下"}else{""});
+            if item.GetCurrentPatternAs::<IUIAutomationInvokePattern>(UIA_InvokePatternId).is_ok(){crate::tr!(" · 可按下", " · Invokable")}else{""});
         // 在某个窗口里找覆盖图标中心、大小像托盘按钮、可以按下的最小控件。没找到时记下扫描情况和覆盖该点的控件，便于排查新系统。
         let button_at=|window:HWND,icon:RECT,log:&mut TrayLog|->Option<IUIAutomationElement>{
             let started=Instant::now();
             let items=match ui.ElementFromHandle(window).and_then(|root|root.FindAll(TreeScope_Descendants,&all)) {
                 Ok(items)=>items,
-                Err(error)=>{log.step(format!("  {} {:#x}：无障碍查询失败 {:#x}",class_name(window),window.0 as usize,error.code().0));return None;}
+                Err(error)=>{log.step(crate::tr!("  {} {:#x}：无障碍查询失败 {:#x}", "  {} {:#x}: accessibility query failed {:#x}";class_name(window),window.0 as usize,error.code().0));return None;}
             };
             let count=items.Length().unwrap_or(0);
             let mut best:Option<(i64,IUIAutomationElement)>=None;
@@ -380,8 +380,8 @@ fn open_wechat_from_tray_impl(unread:Unread,shortcut_sent:bool)->Result<(),Strin
                 if best.as_ref().is_none_or(|(old,_)|area<*old){best=Some((area,item));}
             }
             match &best {
-                Some((_,item))=>log.step(format!("命中按钮：{}",describe_element(item))),
-                None=>log.step(format!("  {} {:#x}：扫描 {count} 个控件用时 {}ms，覆盖图标中心的：{}",class_name(window),window.0 as usize,started.elapsed().as_millis(),if covering.is_empty(){"无".into()}else{covering.join("；")})),
+                Some((_,item))=>log.step(crate::tr!("命中按钮：{}", "Matched button: {}";describe_element(item))),
+                None=>log.step(crate::tr!("  {} {:#x}：扫描 {count} 个控件用时 {}ms，覆盖图标中心的：{}", "  {} {:#x}: scanned {count} controls in {} ms; overlapping the icon center: {}";class_name(window),window.0 as usize,started.elapsed().as_millis(),if covering.is_empty(){crate::tr!("无", "None").into()}else{covering.join("；")})),
             }
             best.map(|(_,item)|item)
         };
@@ -400,7 +400,7 @@ fn open_wechat_from_tray_impl(unread:Unread,shortcut_sent:bool)->Result<(),Strin
             let center=windows::Win32::Foundation::POINT{x:(icon.left+icon.right)/2,y:(icon.top+icon.bottom)/2};
             let mut find=Find{pid:window_pid(taskbar),taskbar,center,found:Vec::new()};
             let _=EnumWindows(Some(visit),LPARAM((&mut find as *mut Find) as isize));
-            log.step(format!("资源管理器覆盖该点的其他窗口：{}",if find.found.is_empty(){"无".into()}else{find.found.iter().map(|h|format!("{} {:#x}",class_name(*h),h.0 as usize)).collect::<Vec<_>>().join("，")}));
+            log.step(crate::tr!("资源管理器覆盖该点的其他窗口：{}", "Other windows in Explorer covering this point: {}";if find.found.is_empty(){crate::tr!("无", "None").into()}else{find.found.iter().map(|h|format!("{} {:#x}",class_name(*h),h.0 as usize)).collect::<Vec<_>>().join("，")}));
             find.found.into_iter().take(4).find_map(|window|button_at(window,icon,log))
         };
         let invoke=|element:&IUIAutomationElement|->bool{
@@ -411,14 +411,14 @@ fn open_wechat_from_tray_impl(unread:Unread,shortcut_sent:bool)->Result<(),Strin
         // 新版 Win11 与旧式（Windows 10 / 早期 Win11）的折叠区窗口。
         let overflow_open=||[w!("TopLevelWindowForOverflowXamlIsland"),w!("NotifyIconOverflowWindow")].into_iter()
             .find_map(|class|FindWindowW(class,PCWSTR::null()).ok().filter(|h|IsWindowVisible(*h).as_bool()));
-        let Ok(taskbar)=FindWindowW(w!("Shell_TrayWnd"),PCWSTR::null()) else {return Err(log.fail("T3","找不到任务栏"));};
+        let Ok(taskbar)=FindWindowW(w!("Shell_TrayWnd"),PCWSTR::null()) else {return Err(log.fail("T3",crate::tr!("找不到任务栏", "Taskbar not found")));};
         // 任务栏自动隐藏时缩在屏幕外，无障碍树里没有托盘按钮：先让它弹出来（与鼠标移到屏幕边缘相同），
         // 微信切到前台后任务栏会自己缩回去。
         if taskbar_autohide() {
             if let Some(result)=finish_shortcut(&mut log){return result;}
             let before=window_rect(taskbar);
             let shown=reveal_taskbar(&ui,taskbar);
-            log.step(format!("任务栏自动隐藏：弹出前 {} → 弹出后 {}（{}）",show_rect(before),show_rect(window_rect(taskbar)),if shown{"已完整显示"}else{"未能完整显示"}));
+            log.step(crate::tr!("任务栏自动隐藏：弹出前 {} → 弹出后 {}（{}）", "Taskbar auto-hide: before showing {} → after showing {} ({})";show_rect(before),show_rect(window_rect(taskbar)),if shown{crate::tr!("已完整显示", "Fully visible")}else{crate::tr!("未能完整显示", "Not fully visible")}));
         }
         let Some((host,id))=account.icon else {
             let by_exclusion=||->Option<IUIAutomationElement>{
@@ -478,38 +478,38 @@ fn open_wechat_from_tray_impl(unread:Unread,shortcut_sent:bool)->Result<(),Strin
             let pressed=target.as_ref().is_some_and(invoke);
             if !pressed{
                 if overflow_open().is_some(){if let Some(button)=opened{let _=invoke(&button);}}
-                return Err(log.fail("T1","无法唯一确认该账号的托盘按钮，请手动打开微信"));
+                return Err(log.fail("T1",crate::tr!("无法唯一确认该账号的托盘按钮，请手动打开微信", "Couldn't uniquely identify this account's tray button; open WeChat manually")));
             }
             return confirmed(account.pid,&mut log);
         };
-        let Some(icon)=tray_rect(host,id) else {return Err(log.fail("T1","系统未报告托盘图标位置"));};
-        log.step(format!("图标位置：{}",show_rect(icon)));
+        let Some(icon)=tray_rect(host,id) else {return Err(log.fail("T1",crate::tr!("系统未报告托盘图标位置", "The system didn't report a tray icon position")));};
+        log.step(crate::tr!("图标位置：{}", "Icon position: {}";show_rect(icon)));
         let was_open=overflow_open().is_some();
         if let Some(overflow)=overflow_open(){
             if let Some(button)=button_at(overflow,icon,&mut log){
-                if !still_over_icon(&button,host,id){return Err(log.fail("T5","折叠区图标已变化，请重试"));}
+                if !still_over_icon(&button,host,id){return Err(log.fail("T5",crate::tr!("折叠区图标已变化，请重试", "The notification area overflow icons changed; try again")));}
                 if let Some(result)=finish_shortcut(&mut log){return result;}
-                if !invoke(&button){return Err(log.fail("T5","折叠区图标已变化，请重试"));}
+                if !invoke(&button){return Err(log.fail("T5",crate::tr!("折叠区图标已变化，请重试", "The notification area overflow icons changed; try again")));}
                 return confirmed(account.pid,&mut log);
             }
         }
         let chevron:IUIAutomationElement;
         let from_chevron:bool;
         if let Some(button)=button_on_shell(taskbar,icon,&mut log) {
-            if !still_over_icon(&button,host,id){return Err(log.fail("T5","任务栏按钮已变化或无法按下"));}
+            if !still_over_icon(&button,host,id){return Err(log.fail("T5",crate::tr!("任务栏按钮已变化或无法按下", "The taskbar button changed or could not be clicked")));}
             if let Some(result)=finish_shortcut(&mut log){return result;}
-            if !invoke(&button){return Err(log.fail("T5","任务栏按钮已变化或无法按下"));}
+            if !invoke(&button){return Err(log.fail("T5",crate::tr!("任务栏按钮已变化或无法按下", "The taskbar button changed or could not be clicked")));}
             std::thread::sleep(Duration::from_millis(250));
             // 按下后折叠区展开了：说明图标收在折叠区，命中的是「显示隐藏的图标」（新版 Win11 会报告这个位置）。
             if overflow_open().is_none() {return confirmed(account.pid,&mut log);}
-            log.step("命中的是折叠按钮，继续在折叠区里找");
+            log.step(crate::tr!("命中的是折叠按钮，继续在折叠区里找", "Matched the overflow button; searching in the overflow area"));
             chevron=button;from_chevron=true;
         } else {
             // 图标可能仍报告收起时的位置；两种识别路径都通过系统折叠按钮展开后重新定位。
-            let Some(element)=tray_overflow_button(&ui,taskbar) else {return Err(log.fail("T3","任务栏上找不到微信托盘按钮或隐藏图标按钮"));};
-            log.step(format!("任务栏上未命中；折叠按钮：{}",describe_element(&element)));
+            let Some(element)=tray_overflow_button(&ui,taskbar) else {return Err(log.fail("T3",crate::tr!("任务栏上找不到微信托盘按钮或隐藏图标按钮", "Couldn't find the WeChat tray button or hidden-icons button on the taskbar")));};
+            log.step(crate::tr!("任务栏上未命中；折叠按钮：{}", "No match on taskbar; overflow button: {}";describe_element(&element)));
             if let Some(result)=finish_shortcut(&mut log){return result;}
-            if !was_open && !invoke(&element){return Err(log.fail("T5","折叠按钮无法按下"));}
+            if !was_open && !invoke(&element){return Err(log.fail("T5",crate::tr!("折叠按钮无法按下", "Couldn't click the overflow button")));}
             chevron=element;from_chevron=false;
         }
         let started=Instant::now();
@@ -520,7 +520,7 @@ fn open_wechat_from_tray_impl(unread:Unread,shortcut_sent:bool)->Result<(),Strin
             // 折叠区展开后，系统报告的才是图标在折叠区里的真实位置；多开时据此区分账号。
             let Some(inside)=tray_rect(host,id).filter(|r|!from_chevron || !rect_center_inside(*r,icon)) else {continue};
             if let Some(button)=button_at(overflow,inside,&mut log){
-                log.step(format!("折叠区 {} 图标位置：{}",class_name(overflow),show_rect(inside)));
+                log.step(crate::tr!("折叠区 {} 图标位置：{}", "Overflow area {} icon position: {}";class_name(overflow),show_rect(inside)));
                 if still_over_icon(&button,host,id){
                     if let Some(result)=finish_shortcut(&mut log){
                         if !was_open && overflow_open().is_some(){let _=invoke(&chevron);}
@@ -534,7 +534,7 @@ fn open_wechat_from_tray_impl(unread:Unread,shortcut_sent:bool)->Result<(),Strin
         // 没按成：把展开的折叠区收回去，不留在屏幕上。
         if !was_open && overflow_open().is_some(){let _=invoke(&chevron);}
         if let Some(result)=finish_shortcut(&mut log){return result;}
-        Err(log.fail(if started.elapsed()>=Duration::from_millis(1500){"T4"}else{"T5"},"折叠区里找不到或按不下微信托盘按钮"))
+        Err(log.fail(if started.elapsed()>=Duration::from_millis(1500){"T4"}else{"T5"},crate::tr!("折叠区里找不到或按不下微信托盘按钮", "Couldn't find or click the WeChat tray button in the overflow area")))
     }
 }
 
@@ -578,7 +578,7 @@ unsafe extern "system" fn subclass(hwnd: HWND, message: u32, wp: WPARAM, lp: LPA
                 let foreground=foreground_main_pid(state.source,&state.paths);
                 let ours=matches(target,&state.paths);
                 if ours {
-                    client_trace(state.source,format!("{} 目标 {}·进程 {}·{} 前台 {}·客户端主窗口进程 {foreground:?}",match wp.0{FLASH=>"闪动",4=>"激活",_=>"激活(rude)"},describe(target),window_pid(target),state.source.name(),describe(GetForegroundWindow())));
+                    client_trace(state.source,format!("{} 目标 {}·进程 {}·{} 前台 {}·客户端主窗口进程 {foreground:?}",match wp.0{FLASH=>"闪动",4=>"激活",_=>crate::tr!("激活(rude)", "Activate (rude)")},describe(target),window_pid(target),state.source.name(),describe(GetForegroundWindow())));
                 }
                 let office_flash=ours && wp.0==FLASH && state.source!=crate::messenger::Messenger::Wechat;
                 let office=if office_flash{crate::messenger::desktop::flash_account(state.source,target,&state.paths)}else{None};
@@ -588,16 +588,16 @@ unsafe extern "system" fn subclass(hwnd: HWND, message: u32, wp: WPARAM, lp: LPA
                     let pid=if office_flash{assigned.map_or(0,|target|target.unread.pid)}
                         else if state.source==crate::messenger::Messenger::Wechat{account_pid(source_pid,&state.paths)}else{source_pid};
                     if foreground==Some(pid){
-                        if state.pending.iter().any(|entry|entry.pid==pid){client_trace(state.source,format!("  → 账号 {pid} 在前台，清掉待取提醒"));}
+                        if state.pending.iter().any(|entry|entry.pid==pid){client_trace(state.source,crate::tr!("  → 账号 {pid} 在前台，清掉待取提醒", "  → Account {pid} is in the foreground; clearing pending alert";));}
                         // 正在看这个账号：它的提醒作废，其它账号不受影响。
                         state.clear(pid);
                     }else if wp.0==FLASH {
                         let window=if office_flash{assigned.map_or(0,|target|target.unread.window)}else{target.0 as isize};
                         let queued=state.attention(pid,window,assigned.map(|target|target.started),Instant::now());
-                        client_trace(state.source,format!("  → {}",if queued{"提交提醒或更新窗口"}else{"合并同一轮闪动"}));
+                        client_trace(state.source,format!("  → {}",if queued{crate::tr!("提交提醒或更新窗口", "Submit alert or update window")}else{crate::tr!("合并同一轮闪动", "Merge into the same flashing cycle")}));
                         // 办公客户端没能对应到账号时，记下同进程的窗口组合，便于判断主窗口规则缺了哪种情况。
                         if queued && office_flash && assigned.is_none(){
-                            client_trace(state.source,format!("  → 未能对应账号 · {}",crate::messenger::desktop::describe_process_windows(state.source,source_pid)));
+                            client_trace(state.source,crate::tr!("  → 未能对应账号 · {}", "  → Couldn't match an account · {}";crate::messenger::desktop::describe_process_windows(state.source,source_pid)));
                         }
                         if queued{state.ctx.request_repaint();}
                     }
@@ -618,8 +618,8 @@ fn client_trace(source:crate::messenger::Messenger,line:String){
 
 /// 窗口的简短描述：句柄、类名、可见 / 最小化。不读标题。
 fn describe(hwnd:HWND)->String{
-    if hwnd.0.is_null(){return "无".into();}
-    unsafe{format!("{:#x} {} {}{}",hwnd.0 as usize,class_name(hwnd),if IsWindowVisible(hwnd).as_bool(){"可见"}else{"隐藏"},if IsIconic(hwnd).as_bool(){"·最小化"}else{""})}
+    if hwnd.0.is_null(){return crate::tr!("无", "None").into();}
+    unsafe{format!("{:#x} {} {}{}",hwnd.0 as usize,class_name(hwnd),if IsWindowVisible(hwnd).as_bool(){crate::tr!("可见", "Visible")}else{crate::tr!("隐藏", "Hide")},if IsIconic(hwnd).as_bool(){crate::tr!("·最小化", "·Minimized")}else{""})}
 }
 
 /// 微信提醒事件记录：只保留最近 300 条，写到 diagnostics/wechat-events.log；不记标题和聊天内容。
@@ -650,30 +650,30 @@ impl Listener {
     pub fn new(ctx: eframe::egui::Context) -> Result<Self,String> {
         let result=Self::start(ctx,crate::messenger::Messenger::Wechat);
         // 每次启动监听都记一条：日志里没有这一行，就说明监听从未启动。
-        let elevated=if process_elevated(){"是"}else{"否"};
+        let elevated=if process_elevated(){"是"}else{crate::tr!("否", "No")};
         match &result {
-            Ok(listener)=>trace(format!("监听已启动 · 岛仔管理员权限={elevated} · 微信安装路径：{}",listener.state.borrow().paths.iter().filter(|p|!p.starts_with('*')).cloned().collect::<Vec<_>>().join("，"))),
-            Err(error)=>trace(format!("监听启动失败：{error} · 岛仔管理员权限={elevated}")),
+            Ok(listener)=>trace(crate::tr!("监听已启动 · 岛仔管理员权限={elevated} · 微信安装路径：{}", "Listener started · Daozai running as administrator={elevated} · WeChat install path: {}";listener.state.borrow().paths.iter().filter(|p|!p.starts_with('*')).cloned().collect::<Vec<_>>().join("，"))),
+            Err(error)=>trace(crate::tr!("监听启动失败：{error} · 岛仔管理员权限={elevated}", "Failed to start listener: {error} · Daozai running as administrator={elevated}";)),
         }
         result
     }
     pub(crate) fn for_client(source:crate::messenger::Messenger,ctx:eframe::egui::Context)->Result<Self,String>{Self::start(ctx,source)}
     fn start(ctx: eframe::egui::Context,source:crate::messenger::Messenger) -> Result<Self,String> {
         let paths=client_paths(source);
-        if paths.is_empty(){return Err(format!("未找到{}安装路径，请安装后重新开启提醒",source.name()));}
+        if paths.is_empty(){return Err(crate::tr!("未找到{}安装路径，请安装后重新开启提醒", "Couldn't find the {} installation path; install it and re-enable alerts";source.name()));}
         unsafe {
             let message=RegisterWindowMessageW(w!("SHELLHOOK"));
-            if message==0{return Err(format!("无法注册{}提醒事件",source.name()));}
+            if message==0{return Err(crate::tr!("无法注册{}提醒事件", "Couldn't register {} alert events";source.name()));}
             let taskbar_created=RegisterWindowMessageW(w!("TaskbarCreated"));
-            let hwnd=CreateWindowExW(WS_EX_TOOLWINDOW,w!("STATIC"),w!("DaozaiWechatListener"),WS_POPUP,0,0,0,0,None,None,None,None).map_err(|_|format!("无法创建{}监听窗口",source.name()))?;
+            let hwnd=CreateWindowExW(WS_EX_TOOLWINDOW,w!("STATIC"),w!("DaozaiWechatListener"),WS_POPUP,0,0,0,0,None,None,None,None).map_err(|_|crate::tr!("无法创建{}监听窗口", "Couldn't create {} listener window";source.name()))?;
             // 岛仔以管理员身份运行时，系统会拦下资源管理器发来的窗口事件；显式允许这两条消息。
             for allowed in [message,taskbar_created] {
                 let _=ChangeWindowMessageFilterEx(hwnd,allowed,MSGFLT_ALLOW,None);
             }
             let state=Box::new(RefCell::new(State{message,taskbar_created,source,registered:true,paths,burst:Vec::new(),pending:Vec::new(),ctx}));
             let listener=Self{hwnd,state};
-            SetWindowSubclass(hwnd,Some(subclass),SUBCLASS_ID,(&*listener.state as *const RefCell<State>) as usize).ok().map_err(|_|format!("无法接入{}提醒事件",source.name()))?;
-            RegisterShellHookWindow(hwnd).ok().map_err(|_|format!("无法监听{}任务栏提醒",source.name()))?;
+            SetWindowSubclass(hwnd,Some(subclass),SUBCLASS_ID,(&*listener.state as *const RefCell<State>) as usize).ok().map_err(|_|crate::tr!("无法接入{}提醒事件", "Couldn't attach to {} alert events";source.name()))?;
+            RegisterShellHookWindow(hwnd).ok().map_err(|_|crate::tr!("无法监听{}任务栏提醒", "Couldn't listen for {} taskbar alerts";source.name()))?;
             Ok(listener)
         }
     }

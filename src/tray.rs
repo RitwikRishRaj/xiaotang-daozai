@@ -384,7 +384,7 @@ impl Tray {
             .name("daozai-tray".into())
             .spawn(move || unsafe {
                 let Ok(module) = GetModuleHandleW(None) else {
-                    let _ = ready_tx.send(Err("GetModuleHandleW 失败".to_string()));
+                    let _ = ready_tx.send(Err(crate::tr!("GetModuleHandleW 失败", "GetModuleHandleW failed").to_string()));
                     return;
                 };
                 let hinst = HINSTANCE(module.0);
@@ -418,12 +418,12 @@ impl Tray {
                 ) {
                     Ok(h) => h,
                     Err(e) => {
-                        let _ = ready_tx.send(Err(format!("创建托盘窗口失败：{e}")));
+                        let _ = ready_tx.send(Err(crate::tr!("创建托盘窗口失败：{e}", "Failed to create tray window: {e}";)));
                         return;
                     }
                 };
                 let Some(hicon) = load_icon() else {
-                    let _ = ready_tx.send(Err("读取托盘图标失败".to_string()));
+                    let _ = ready_tx.send(Err(crate::tr!("读取托盘图标失败", "Failed to load tray icon").to_string()));
                     return;
                 };
                 let ctx = Box::new(Ctx {
@@ -570,11 +570,11 @@ pub fn set_autostart(on: bool) -> Result<(), String> {
             let value = format!("\"{}\"", exe.display());
             let utf16 = wide(&value);
             let bytes = std::slice::from_raw_parts(utf16.as_ptr() as *const u8, utf16.len() * 2);
-            let key = run_key().ok_or_else(|| "打不开 HKCU\\Run".to_string())?;
+            let key = run_key().ok_or_else(|| crate::tr!("打不开 HKCU\\Run", "Couldn't open HKCU\\Run").to_string())?;
             let rc = RegSetValueExW(key, RUN_VALUE, 0, REG_SZ, Some(bytes));
             let _ = RegCloseKey(key);
             if rc.0 != 0 {
-                return Err(format!("写 HKCU\\Run 失败：{}", rc.0));
+                return Err(crate::tr!("写 HKCU\\Run 失败：{}", "Failed to write HKCU\\Run: {}"; rc.0));
             }
         } else {
             let mut key = HKEY::default();

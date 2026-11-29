@@ -325,7 +325,7 @@ fn from_html(html: &str) -> Vec<Line> {
     let s = strong.replace_all(&s, "**");
     let s = image.replace_all(&s, |caps: &regex::Captures| {
         let tag = caps.get(0).map(|m| m.as_str()).unwrap_or_default();
-        image_alt(tag).map(|alt| format!("[图片：{alt}]")).unwrap_or_default()
+        image_alt(tag).map(|alt| crate::tr!("[图片：{alt}]", "[Image: {alt}]";)).unwrap_or_default()
     });
     let s = header_cell.replace_all(&s, |caps: &regex::Captures| {
         if caps.get(0).is_some_and(|m| m.as_str().starts_with("</")) { "** · " } else { "**" }

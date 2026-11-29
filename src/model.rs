@@ -125,7 +125,7 @@ pub(crate) fn atomic_write(path:&Path,body:&[u8])->std::io::Result<()> {
     use std::sync::atomic::{AtomicU64,Ordering};
     static SERIAL:AtomicU64=AtomicU64::new(0);
     let (tmp,mut file)=loop {
-        let mut name=path.file_name().ok_or_else(||std::io::Error::other("缺少文件名"))?.to_os_string();
+        let mut name=path.file_name().ok_or_else(||std::io::Error::other(crate::tr!("缺少文件名", "Missing file name")))?.to_os_string();
         name.push(format!(".{}-{}.tmp",std::process::id(),SERIAL.fetch_add(1,Ordering::Relaxed)));
         let tmp=path.with_file_name(name);
         match fs::OpenOptions::new().write(true).create_new(true).open(&tmp) {
@@ -461,12 +461,12 @@ impl Settings {
             return format!("{digits} {period}");
         }
         let period=match self.clock_period {
-            1=>if pm {"下午"}else{"上午"},
+            1=>if pm {crate::tr!("下午", "PM")}else{crate::tr!("上午", "AM")},
             2 if self.language == Language::English => match time.hour() {
                 0..=5 => "Early morning", 6..=10 => "Morning", 11..=12 => "Noon",
                 13..=16 => "Afternoon", 17..=18 => "Evening", _ => "Night",
             },
-            2=>match time.hour() {0..=5=>"凌晨",6..=10=>"上午",11..=12=>"中午",13..=16=>"下午",17..=18=>"傍晚",_=>"晚上"},
+            2=>match time.hour() {0..=5=>crate::tr!("凌晨", "Night"),6..=10=>crate::tr!("上午", "AM"),11..=12=>crate::tr!("中午", "Noon"),13..=16=>crate::tr!("下午", "PM"),17..=18=>crate::tr!("傍晚", "Dusk"),_=>crate::tr!("晚上", "Evening")},
             _=>return digits,
         };
         format!("{period} {digits}")
@@ -1059,7 +1059,7 @@ impl Shelf {
     /// 原工具的做法：记录文件所在位置，不复制文件本体（官网说明
     /// "the shelf remembers where your files live"）。
     pub fn add(&mut self, src: &Path) -> std::io::Result<()> {
-        if !src.exists() { return Err(std::io::Error::new(std::io::ErrorKind::NotFound, "文件不存在")); }
+        if !src.exists() { return Err(std::io::Error::new(std::io::ErrorKind::NotFound, crate::tr!("文件不存在", "File not found"))); }
         if !self.items.iter().any(|p| p == src) {
             self.items.push(src.to_path_buf());
             self.save();

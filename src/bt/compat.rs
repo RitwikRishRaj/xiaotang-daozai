@@ -59,12 +59,12 @@ pub(crate) struct Package {
 
 impl Package {
     pub(crate) fn parse(raw: &[u8]) -> Result<Self, &'static str> {
-        let manifest: Manifest = serde_json::from_slice(raw).map_err(|_| "兼容包格式无效")?;
+        let manifest: Manifest = serde_json::from_slice(raw).map_err(|_| crate::tr!("兼容包格式无效", "Invalid compatibility pack format"))?;
         if manifest.id != PACKAGE_ID {
-            return Err("此文件不是岛仔无线设备兼容包");
+            return Err(crate::tr!("此文件不是岛仔无线设备兼容包", "This file isn't a Daozai wireless device compatibility pack"));
         }
         if !matches!(manifest.api_version, 1 | 2) {
-            return Err("当前岛仔版本不支持此兼容包接口");
+            return Err(crate::tr!("当前岛仔版本不支持此兼容包接口", "This Daozai version doesn't support this compatibility pack interface"));
         }
         if manifest.api_version == 1
             && manifest
@@ -72,10 +72,10 @@ impl Package {
                 .iter()
                 .any(|receiver| receiver.battery_protocol.is_some())
         {
-            return Err("兼容包接口版本 1 不支持电量协议");
+            return Err(crate::tr!("兼容包接口版本 1 不支持电量协议", "Compatibility pack interface version 1 doesn't support battery protocols"));
         }
         if !valid_text(&manifest.version, 32) {
-            return Err("兼容包版本无效");
+            return Err(crate::tr!("兼容包版本无效", "Invalid compatibility pack version"));
         }
         Ok(Self {
             version: manifest.version,
@@ -118,10 +118,10 @@ impl ReceiverTable {
         for receiver in rows {
             let vid = usb_id(&receiver.vid)
                 .filter(|id| *id != 0)
-                .ok_or("接收器 VID 无效")?;
-            let pid = usb_id(&receiver.pid).ok_or("接收器 PID 无效")?;
+                .ok_or(crate::tr!("接收器 VID 无效", "Invalid receiver VID"))?;
+            let pid = usb_id(&receiver.pid).ok_or(crate::tr!("接收器 PID 无效", "Invalid receiver PID"))?;
             if !valid_text(&receiver.name, 64) {
-                return Err("接收器名称无效");
+                return Err(crate::tr!("接收器名称无效", "Invalid receiver name"));
             }
             let battery_protocol = match receiver.battery_protocol.as_deref() {
                 Some("compx") => Some(BatteryProtocol::CompX),
@@ -145,7 +145,7 @@ impl ReceiverTable {
                             byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-'
                         }) =>
                 {
-                    return Err("接收器电量协议名称无效");
+                    return Err(crate::tr!("接收器电量协议名称无效", "Invalid receiver battery protocol name"));
                 }
                 _ => None,
             };
@@ -154,7 +154,7 @@ impl ReceiverTable {
                 battery_protocol,
             };
             if receivers.insert((vid, pid), info).is_some() {
-                return Err("兼容包有重复的接收器 VID/PID");
+                return Err(crate::tr!("兼容包有重复的接收器 VID/PID", "Compatibility pack has duplicate receiver VID/PID"));
             }
         }
         Ok(Self(receivers))

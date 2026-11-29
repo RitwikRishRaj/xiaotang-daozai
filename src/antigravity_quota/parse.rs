@@ -44,7 +44,7 @@ fn known_bucket(id: &str) -> Option<(&'static str, i64)> {
 }
 
 pub(super) fn usage(report: &Value) -> Result<Usage, String> {
-    let invalid = "Antigravity CLI 未返回有效的额度报告";
+    let invalid = crate::tr!("Antigravity CLI 未返回有效的额度报告", "Antigravity CLI didn't return a valid quota report");
     let data = report_data(report, "usage").ok_or(invalid)?;
     let groups = match data.get("groups") {
         None | Some(Value::Null) => &[][..],
@@ -76,7 +76,7 @@ pub(super) fn usage(report: &Value) -> Result<Usage, String> {
             };
             let bucket_name = display_text(&bucket["name"]);
             let label = if let Some((pool, _)) = known {
-                format!("{pool} {}", period_label.or(bucket_name).unwrap_or("额度"))
+                format!("{pool} {}", period_label.or(bucket_name).unwrap_or(crate::tr!("额度", "Quota")))
             } else if let Some(group_name) = group_name {
                 let detail = bucket_name.or(period_label).unwrap_or(id);
                 if group_name == detail {

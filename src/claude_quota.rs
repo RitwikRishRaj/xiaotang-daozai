@@ -27,8 +27,8 @@ pub(super) fn local_source(path:&Path)->PathBuf{
     if path.file_name().is_some_and(|s|s==".credentials.json"||s=="settings.json"){path.with_file_name(CODE_USAGE)}else{path.to_owned()}
 }
 fn read_json(path:&Path)->Result<Value,String>{
-    let raw=fs::read(path).map_err(|_|"尚无 Claude 本地用量记录，请在官方客户端使用后刷新".to_string())?;
-    serde_json::from_slice(raw.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&raw)).map_err(|_|"Claude 本地用量记录暂不可读，等待客户端更新".into())
+    let raw=fs::read(path).map_err(|_|crate::tr!("尚无 Claude 本地用量记录，请在官方客户端使用后刷新", "No local Claude usage records yet; use the official client, then refresh").to_string())?;
+    serde_json::from_slice(raw.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&raw)).map_err(|_|crate::tr!("Claude 本地用量记录暂不可读，等待客户端更新", "Claude's local usage records can't be read yet; waiting for the client to update").into())
 }
 fn slot(owner:&str,org:&str)->String{digest::digest(&digest::SHA256,format!("{owner}|{org}").as_bytes()).as_ref().iter().map(|b|format!("{b:02x}")).collect()}
 fn desktop_identity(path:&Path)->Result<(String,i64),String>{
@@ -36,32 +36,32 @@ fn desktop_identity(path:&Path)->Result<(String,i64),String>{
     #[derive(serde::Deserialize)]
     struct Identity {#[serde(rename="lastKnownAccountUuid")] owner:String}
     use std::io::Read;
-    let mut file=fs::File::open(path.with_file_name("config.json")).map_err(|_|"无法确认 Claude 桌面版本地账号")?;
-    let stamp=file.metadata().and_then(|m|m.modified()).map_err(|_|"无法确认 Claude 账号配置的更新时间")?;
-    let mut raw=Vec::new();file.read_to_end(&mut raw).map_err(|_|"无法读取 Claude 账号配置")?;
-    let identity:Identity=serde_json::from_slice(raw.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&raw)).map_err(|_|"请先在 Claude 桌面版登录".to_string())?;
-    if identity.owner.is_empty(){return Err("请先在 Claude 桌面版登录".into());}Ok((identity.owner,chrono::DateTime::<chrono::Utc>::from(stamp).timestamp_millis()))
+    let mut file=fs::File::open(path.with_file_name("config.json")).map_err(|_|crate::tr!("无法确认 Claude 桌面版本地账号", "Can't confirm the local Claude desktop account"))?;
+    let stamp=file.metadata().and_then(|m|m.modified()).map_err(|_|crate::tr!("无法确认 Claude 账号配置的更新时间", "Can't confirm when the Claude account config was updated"))?;
+    let mut raw=Vec::new();file.read_to_end(&mut raw).map_err(|_|crate::tr!("无法读取 Claude 账号配置", "Can't read the Claude account config"))?;
+    let identity:Identity=serde_json::from_slice(raw.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&raw)).map_err(|_|crate::tr!("请先在 Claude 桌面版登录", "Sign in to Claude desktop first").to_string())?;
+    if identity.owner.is_empty(){return Err(crate::tr!("请先在 Claude 桌面版登录", "Sign in to Claude desktop first").into());}Ok((identity.owner,chrono::DateTime::<chrono::Utc>::from(stamp).timestamp_millis()))
 }
 fn code_identity(path:&Path)->Result<(String,String),String>{
-    let dir=path.parent().ok_or("未找到 Claude Code 本地目录")?;
+    let dir=path.parent().ok_or(crate::tr!("未找到 Claude Code 本地目录", "Claude Code local folder not found"))?;
     let identity=if dir.join(".claude.json").is_file(){dir.join(".claude.json")}else if dir.file_name().is_some_and(|n|n==".claude"){PathBuf::from(format!("{}.json",dir.to_string_lossy()))}else{dir.join(".claude.json")};
     #[derive(serde::Deserialize)]
     struct Identity {#[serde(rename="oauthAccount")] account:IdentityAccount}
     #[derive(serde::Deserialize)]
     struct IdentityAccount {#[serde(rename="accountUuid")] owner:String,#[serde(rename="organizationUuid")] org:String}
-    let raw=fs::read(identity).map_err(|_|"请先在 Claude Code 登录订阅账号".to_string())?;
-    let value:Identity=serde_json::from_slice(raw.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&raw)).map_err(|_|"无法确认 Claude Code 本地账号".to_string())?;
-    if value.account.owner.is_empty()||value.account.org.is_empty(){return Err("无法确认 Claude Code 本地账号".into());}
+    let raw=fs::read(identity).map_err(|_|crate::tr!("请先在 Claude Code 登录订阅账号", "Sign in to a subscription account in Claude Code first").to_string())?;
+    let value:Identity=serde_json::from_slice(raw.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&raw)).map_err(|_|crate::tr!("无法确认 Claude Code 本地账号", "Can't confirm the local Claude Code account").to_string())?;
+    if value.account.owner.is_empty()||value.account.org.is_empty(){return Err(crate::tr!("无法确认 Claude Code 本地账号", "Can't confirm the local Claude Code account").into());}
     Ok((value.account.owner,value.account.org))
 }
 fn desktop_record(path:&Path,account:Option<&Account>,verified_cache:&Path)->Result<(String,Snapshot),String>{
     let (owner,login_stamp)=desktop_identity(path)?;let data=read_json(&path.with_file_name(HISTORY))?;
-    if data["version"].as_u64()!=Some(2){return Err("本地记录缺少账号归属，请更新 Claude 桌面版后重试".into());}
+    if data["version"].as_u64()!=Some(2){return Err(crate::tr!("本地记录缺少账号归属，请更新 Claude 桌面版后重试", "The local records lack account ownership; update Claude desktop and try again").into());}
     let now=chrono::Utc::now().timestamp_millis();
-    let sample=data["samples"].as_array().into_iter().flatten().filter(|s|s["t"].as_i64().is_some_and(|t|t>0&&t<=now)).max_by_key(|s|s["t"].as_i64()).ok_or("请在 Claude 桌面版打开用量页面，等待当前账号产生新记录")?;
-    let org=sample["org"].as_str().filter(|s|!s.is_empty()).ok_or("本地用量记录缺少账号归属，等待 Claude 更新")?;
+    let sample=data["samples"].as_array().into_iter().flatten().filter(|s|s["t"].as_i64().is_some_and(|t|t>0&&t<=now)).max_by_key(|s|s["t"].as_i64()).ok_or(crate::tr!("请在 Claude 桌面版打开用量页面，等待当前账号产生新记录", "Open the usage page in Claude desktop and wait for new records for this account"))?;
+    let org=sample["org"].as_str().filter(|s|!s.is_empty()).ok_or(crate::tr!("本地用量记录缺少账号归属，等待 Claude 更新", "The local usage records lack account ownership; waiting for a Claude update"))?;
     let account_slot=slot(&owner,org);
-    if account.is_some_and(|a|a.slot.as_deref()!=Some(account_slot.as_str())){return Err("Claude 本地账号已变化，请重新连接".into());}
+    if account.is_some_and(|a|a.slot.as_deref()!=Some(account_slot.as_str())){return Err(crate::tr!("Claude 本地账号已变化，请重新连接", "The local Claude account changed; reconnect").into());}
     let mut snapshot=Snapshot{at:sample["t"].as_i64().unwrap()/1000,..Default::default()};
     for (key,label,seconds) in [("fh","5 小时",18000),("sd","本周",604800)]{
         if let Some(used)=sample["u"][key].as_f64().filter(|n|n.is_finite()&&(0.0..=100.0).contains(n)){
@@ -76,26 +76,26 @@ fn desktop_record(path:&Path,account:Option<&Account>,verified_cache:&Path)->Res
         snapshot=account.and_then(|a|{
             let raw=fs::read(verified_cache).ok()?;
             a.cached_snapshot(&serde_json::from_slice(&raw).ok()?)
-        }).ok_or("请在 Claude 桌面版打开用量页面，等待当前账号产生新记录")?;
+        }).ok_or(crate::tr!("请在 Claude 桌面版打开用量页面，等待当前账号产生新记录", "Open the usage page in Claude desktop and wait for new records for this account"))?;
     }
-    if snapshot.windows.is_empty(){return Err("Claude 本地记录暂无可用额度".into());}
-    if desktop_identity(path)?!=(owner,login_stamp){return Err("Claude 账号配置已变化，请刷新重试".into());}
+    if snapshot.windows.is_empty(){return Err(crate::tr!("Claude 本地记录暂无可用额度", "No usable quota in Claude's local records yet").into());}
+    if desktop_identity(path)?!=(owner,login_stamp){return Err(crate::tr!("Claude 账号配置已变化，请刷新重试", "The Claude account config changed; refresh and try again").into());}
     Ok((account_slot,snapshot))
 }
 fn code_slot(path:&Path)->Result<String,String>{let(owner,org)=code_identity(path)?;Ok(format!("code-{}",slot(&owner,&org)))}
 pub(super) fn profiles(path:&Path)->Result<Vec<Profile>,String>{
     let path=local_source(path);
-    let (slot,label)=if is_desktop(&path){(desktop_record(&path,None,&crate::model::config_dir().join("ai-quota-cache.json"))?.0,"Claude · 桌面版本地记录")}else{(code_slot(&path)?,"Claude · Code 本地记录")};
+    let (slot,label)=if is_desktop(&path){(desktop_record(&path,None,&crate::model::config_dir().join("ai-quota-cache.json"))?.0,crate::tr!("Claude · 桌面版本地记录", "Claude · Desktop local records"))}else{(code_slot(&path)?,crate::tr!("Claude · Code 本地记录", "Claude · Code local records"))};
     Ok(vec![Profile{slot,label:label.into()}])
 }
 pub(super) fn fetch(account:&Account)->Result<Snapshot,String>{
     let path=local_source(&account.source);
     let (slot,mut snapshot)=if is_desktop(&path){desktop_record(&path,Some(account),&crate::model::config_dir().join("ai-quota-cache.json"))?}else{
         let slot=code_slot(&path)?;let data=read_json(&path)?;
-        if data["version"].as_u64()!=Some(1){return Err("Claude Code 本地记录格式不匹配，请启用本地采集".into());}
+        if data["version"].as_u64()!=Some(1){return Err(crate::tr!("Claude Code 本地记录格式不匹配，请启用本地采集", "Claude Code local record format doesn't match; enable local collection").into());}
         let cache_slot=format!("code-{}",self::slot(data["account"].as_str().unwrap_or_default(),data["organization"].as_str().unwrap_or_default()));
-        if slot!=cache_slot{return Err("Claude Code 账号已变化，等待新账号的本地记录".into());}
-        let at=data["at"].as_i64().filter(|at|*at>0&&*at<=chrono::Utc::now().timestamp()+60).ok_or("Claude 本地记录时间无效")?;
+        if slot!=cache_slot{return Err(crate::tr!("Claude Code 账号已变化，等待新账号的本地记录", "The Claude Code account changed; waiting for local records from the new account").into());}
+        let at=data["at"].as_i64().filter(|at|*at>0&&*at<=chrono::Utc::now().timestamp()+60).ok_or(crate::tr!("Claude 本地记录时间无效", "Claude local record time is invalid"))?;
         let mut snapshot=Snapshot{at,..Default::default()};
         for (key,label,seconds) in [("five_hour","5 小时",18000),("seven_day","本周",604800)]{
             let window=&data["rate_limits"][key];
@@ -105,29 +105,29 @@ pub(super) fn fetch(account:&Account)->Result<Snapshot,String>{
                 snapshot.windows.push(Window{label:label.into(),seconds:Some(seconds),remaining:(100.0-used) as f32,reset,amount:None});
             }
         }
-        if snapshot.windows.is_empty(){return Err("尚无有效的 Claude Code 本地额度，等待下一次使用".into());}
+        if snapshot.windows.is_empty(){return Err(crate::tr!("尚无有效的 Claude Code 本地额度，等待下一次使用", "No valid local Claude Code quota yet; waiting for the next use").into());}
         (slot,snapshot)
     };
-    if account.slot.as_deref()!=Some(slot.as_str()){return Err("Claude 本地账号已变化，请重新连接".into());}
+    if account.slot.as_deref()!=Some(slot.as_str()){return Err(crate::tr!("Claude 本地账号已变化，请重新连接", "The local Claude account changed; reconnect").into());}
     snapshot.windows.sort_by_key(|w|w.seconds);Ok(snapshot)
 }
 pub(super) fn code_path()->PathBuf{
     std::env::var_os("CLAUDE_CONFIG_DIR").filter(|s|!s.is_empty()).map(PathBuf::from).unwrap_or_else(||std::env::var_os("USERPROFILE").or_else(||std::env::var_os("HOME")).map(PathBuf::from).unwrap_or_default().join(".claude")).join(CODE_USAGE)
 }
 pub(super) fn install_code_collector(path:&Path)->Result<(),String>{
-    code_identity(path)?;let dir=path.parent().ok_or("未找到 Claude Code 目录")?;let settings_path=dir.join("settings.json");
+    code_identity(path)?;let dir=path.parent().ok_or(crate::tr!("未找到 Claude Code 目录", "Claude Code folder not found"))?;let settings_path=dir.join("settings.json");
     let mut settings=if settings_path.is_file(){read_json(&settings_path)?}else{json!({})};
-    if !settings.is_object(){return Err("Claude Code 的 settings.json 顶层必须是 JSON 对象，请修正后重试".into());}
+    if !settings.is_object(){return Err(crate::tr!("Claude Code 的 settings.json 顶层必须是 JSON 对象，请修正后重试", "The top level of Claude Code's settings.json must be a JSON object; fix it and try again").into());}
     let script=dir.join(COLLECTOR);let command=format!("powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File \"{}\"",script.to_string_lossy().replace('\\',"/"));
     if !settings["statusLine"].is_null()&&settings["statusLine"]["command"].as_str()!=Some(command.as_str()){
-        return Err("Claude Code 已有状态栏配置，已保留；可选择现有脚本导出的本地用量 JSON".into());
+        return Err(crate::tr!("Claude Code 已有状态栏配置，已保留；可选择现有脚本导出的本地用量 JSON", "Claude Code already has a status line config, which was kept; you can pick the local usage JSON exported by your existing script").into());
     }
     let needs_status_line=settings["statusLine"].is_null();
     let script_content=format!("\u{feff}{}",include_str!("../scripts/claude-statusline.ps1"));
-    crate::model::atomic_write(&script,script_content.as_bytes()).map_err(|_|"无法保存 Claude 本地采集脚本".to_string())?;
+    crate::model::atomic_write(&script,script_content.as_bytes()).map_err(|_|crate::tr!("无法保存 Claude 本地采集脚本", "Can't save the Claude local collection script").to_string())?;
     if !needs_status_line{return Ok(());}
     settings["statusLine"]=json!({"type":"command","command":command});
-    crate::model::atomic_write(&settings_path,&serde_json::to_vec_pretty(&settings).map_err(|_|"无法保存 Claude Code 设置")?).map_err(|_|"无法更新 Claude Code 状态栏配置".into())
+    crate::model::atomic_write(&settings_path,&serde_json::to_vec_pretty(&settings).map_err(|_|crate::tr!("无法保存 Claude Code 设置", "Can't save Claude Code settings"))?).map_err(|_|crate::tr!("无法更新 Claude Code 状态栏配置", "Can't update the Claude Code status line config").into())
 }
 
 #[cfg(test)]

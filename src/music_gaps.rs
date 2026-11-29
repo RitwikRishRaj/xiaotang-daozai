@@ -8,7 +8,7 @@ use std::time::{Duration,Instant};
 pub(crate) const SETTLE:Duration=Duration::from_secs(15);
 
 /// 一首歌最终来自哪里：系统媒体会话，还是播放器本地记录（网易云日志、波点、酷我）。
-pub(crate) fn origin(media:&NowPlaying)->&'static str {if media.song_id.is_some(){"播放器本地记录"}else{"系统媒体会话"}}
+pub(crate) fn origin(media:&NowPlaying)->&'static str {if media.song_id.is_some(){crate::tr!("播放器本地记录", "player local history")}else{crate::tr!("系统媒体会话", "system media session")}}
 
 /// 标题像节目、电台名而不是歌名（常见于电台、FM、DJ 模式）。
 fn looks_like_program(title:&str)->bool {
@@ -20,11 +20,11 @@ fn looks_like_program(title:&str)->bool {
 pub(crate) fn gaps(media:&NowPlaying)->Vec<&'static str> {
     let mut gaps=Vec::new();
     if media.artist.trim().is_empty(){gaps.push("歌手");}
-    if media.duration<=0.0{gaps.push("时长");}
-    if media.artwork.is_none(){gaps.push("封面");}
-    if media.kind()!=MediaKind::Music{gaps.push(if media.playback_type==MediaKind::Video{"类型为视频"}else{"类型未标明"});}
-    if media.sampled_at.is_none(){gaps.push("进度");}
-    if looks_like_program(&media.title){gaps.push("标题疑似节目名");}
+    if media.duration<=0.0{gaps.push(crate::tr!("时长", "duration"));}
+    if media.artwork.is_none(){gaps.push(crate::tr!("封面", "cover"));}
+    if media.kind()!=MediaKind::Music{gaps.push(if media.playback_type==MediaKind::Video{crate::tr!("类型为视频", "type is video")}else{crate::tr!("类型未标明", "type not specified")});}
+    if media.sampled_at.is_none(){gaps.push(crate::tr!("进度", "progress"));}
+    if looks_like_program(&media.title){gaps.push(crate::tr!("标题疑似节目名", "title looks like a program name"));}
     gaps
 }
 
@@ -42,11 +42,11 @@ impl Tracker {
         let gaps=gaps(media);
         if gaps.is_empty(){return None;}
         if !media.is_music(){
-            return Some(format!("{} · 来源 {} · 缺 {}",media.source,origin(media),gaps.join("、")));
+            return Some(crate::tr!("{} · 来源 {} · 缺 {}", "{} · source {} · missing {}";media.source,origin(media),gaps.join("、")));
         }
         let id=media.song_id.map(|id|format!(" ID={id}")).unwrap_or_default();
-        Some(format!("{} · {} - {}{id} · 来源 {} · 缺 {}",media.source,media.title,
-            if media.artist.is_empty(){"（无歌手）"}else{&media.artist},origin(media),gaps.join("、")))
+        Some(crate::tr!("{} · {} - {}{id} · 来源 {} · 缺 {}", "{} · {} - {}{id} · source {} · missing {}";media.source,media.title,
+            if media.artist.is_empty(){crate::tr!("（无歌手）", "(no artist)")}else{&media.artist},origin(media),gaps.join("、")))
     }
 }
 

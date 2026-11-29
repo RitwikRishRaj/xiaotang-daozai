@@ -173,8 +173,8 @@ impl Pipeline {
         dock: Dock,
     ) -> Result<egui::Shape, String> {
         let screen = plate.geometry.screen;
-        let width = u32::try_from(screen.width).map_err(|_| "底片宽度无效")?;
-        let height = u32::try_from(screen.height).map_err(|_| "底片高度无效")?;
+        let width = u32::try_from(screen.width).map_err(|_| crate::tr!("底片宽度无效", "Invalid backdrop width"))?;
+        let height = u32::try_from(screen.height).map_err(|_| crate::tr!("底片高度无效", "Invalid backdrop height"))?;
         let limit = self.device.limits().max_texture_dimension_2d;
         let bytes = (width as usize)
             .checked_mul(height as usize)
@@ -185,7 +185,7 @@ impl Pipeline {
             || height > limit
             || bytes != Some(plate.bgra.len())
         {
-            return Err("底片尺寸或数据长度无效".into());
+            return Err(crate::tr!("底片尺寸或数据长度无效", "Invalid backdrop size or data length").into());
         }
         let size = wgpu::Extent3d {
             width,
@@ -288,7 +288,7 @@ fn validate_shader(source: &str) -> Result<wgpu::naga::Module, String> {
 
     let module = wgsl::parse_str(source).map_err(|error| error.emit_to_string(source))?;
     if module.entry_points.len() != 2 {
-        return Err("材质不得声明 @vertex、@fragment 或 @compute 入口".into());
+        return Err(crate::tr!("材质不得声明 @vertex、@fragment 或 @compute 入口", "Materials must not declare @vertex, @fragment or @compute entry points").into());
     }
     // 检查所有声明，未被入口使用的资源也必须符合材质接口。
     for (handle, variable) in module.global_variables.iter() {

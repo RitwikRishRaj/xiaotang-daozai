@@ -547,7 +547,7 @@ fn log_choice(adapters: &[(::windows::Win32::Graphics::Dxgi::DXGI_ADAPTER_DESC1,
     let mut line = format!("{} 性能页显卡：选中 #{chosen}", chrono::Local::now().format("%m-%d %H:%M:%S"));
     for (i, ((d, _), c)) in adapters.iter().zip(candidates).enumerate() {
         let name = String::from_utf16_lossy(&d.Description[..d.Description.iter().position(|&n| n == 0).unwrap_or(d.Description.len())]);
-        let mark = |v: bool| if v { "有" } else { "无" };
+        let mark = |v: bool| if v { "有" } else { crate::tr!("无", "None") };
         let _ = write!(line, " | #{i} {name} {:04X}:{:04X} 显存 {}MB 计数器{} 引擎{} 输出{}", d.VendorId, d.DeviceId, c.dedicated >> 20, mark(c.counters), mark(c.active), mark(c.outputs));
     }
     crate::resources::append_log(&crate::model::config_dir().join("diagnostics"), "performance-gpu", &line);
@@ -634,11 +634,11 @@ impl Gpu {
         let friendly = String::from_utf16_lossy(&name[..name.iter().position(|&n| n == 0).unwrap_or(name.len())]);
         match kind {
             DXGK_ENGINE_TYPE_3D => Some("3D"),
-            DXGK_ENGINE_TYPE_VIDEO_DECODE => Some("视频解码"),
-            DXGK_ENGINE_TYPE_VIDEO_ENCODE => Some("视频编码"),
-            DXGK_ENGINE_TYPE_VIDEO_PROCESSING => Some("视频处理"),
-            DXGK_ENGINE_TYPE_COPY => Some("复制"),
-            DXGK_ENGINE_TYPE_OTHER if friendly.to_lowercase().starts_with("compute") => Some("计算"),
+            DXGK_ENGINE_TYPE_VIDEO_DECODE => Some(crate::tr!("视频解码", "Video decode")),
+            DXGK_ENGINE_TYPE_VIDEO_ENCODE => Some(crate::tr!("视频编码", "Video encode")),
+            DXGK_ENGINE_TYPE_VIDEO_PROCESSING => Some(crate::tr!("视频处理", "Video processing")),
+            DXGK_ENGINE_TYPE_COPY => Some(crate::tr!("复制", "Copy")),
+            DXGK_ENGINE_TYPE_OTHER if friendly.to_lowercase().starts_with("compute") => Some(crate::tr!("计算", "Compute")),
             _ => None,
         }
     }

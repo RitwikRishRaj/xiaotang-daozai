@@ -84,7 +84,7 @@ mod archive {
             Some(PathBuf::from(
                 args.next()
                     .filter(|arg| !arg.is_empty())
-                    .ok_or("请指定诊断包保存目录")?,
+                    .ok_or(crate::tr!("请指定诊断包保存目录", "Specify a folder to save the diagnostics package"))?,
             ))
         } else {
             None
@@ -98,7 +98,7 @@ mod archive {
             .filter_map(|key| std::env::var(key).ok().map(|value| (key, value)))
             .collect();
         let archive = save(data_dir, &target, environment::collect(), &private_paths)
-            .map_err(|error| format!("无法保存诊断包：{error}"))?;
+            .map_err(|error| crate::tr!("无法保存诊断包：{error}", "Couldn't save the diagnostics package: {error}";))?;
         if output.is_none() {
             reveal(&archive);
         }
@@ -113,19 +113,19 @@ mod archive {
         // 只收集实际日志文件，避免从重解析点读取白名单以外的数据。
         let metadata = fs::symlink_metadata(path)?;
         if !metadata.is_file() || is_reparse_point(&metadata) {
-            return Err(io::Error::other("不是普通文件"));
+            return Err(io::Error::other(crate::tr!("不是普通文件", "Not a regular file")));
         }
         let file = fs::OpenOptions::new()
             .read(true)
             .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT.0)
             .open(path)?;
         if is_reparse_point(&file.metadata()?) {
-            return Err(io::Error::other("不是普通文件"));
+            return Err(io::Error::other(crate::tr!("不是普通文件", "Not a regular file")));
         }
         let mut bytes = Vec::new();
         file.take(MAX_LOG_SIZE + 1).read_to_end(&mut bytes)?;
         if bytes.len() as u64 > MAX_LOG_SIZE {
-            return Err(io::Error::other("日志超过收集大小上限"));
+            return Err(io::Error::other(crate::tr!("日志超过收集大小上限", "Log exceeds the collection size limit")));
         }
         let text = String::from_utf8(bytes).map_err(io::Error::other)?;
         Ok(text
@@ -255,7 +255,7 @@ mod archive {
                 Err(error) if error.kind() == io::ErrorKind::NotFound => {
                     missing.push((*name).to_owned())
                 }
-                Err(_) => missing.push(format!("{name}：无法读取")),
+                Err(_) => missing.push(crate::tr!("{name}：无法读取", "{name}: can't read";)),
             }
         }
         info.insert("CollectedAt".into(), json!(time.to_rfc3339()));

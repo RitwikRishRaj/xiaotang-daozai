@@ -136,10 +136,10 @@ pub struct Target {pub unread:Unread,pub(crate) started:u64}
 pub enum OpenError {Exited,Unidentified,Unavailable,Busy,Failed(String)}
 impl OpenError {
     pub fn message(&self,client:Messenger)->String{match self{
-        Self::Exited=>format!("{} 账号已退出",client.name()),
-        Self::Unidentified=>format!("暂时无法确认此 {} 消息的账号",client.name()),
-        Self::Unavailable=>format!("{} 窗口暂时无法打开",client.name()),
-        Self::Busy=>"正在打开消息客户端，请稍后".into(),
+        Self::Exited=>crate::tr!("{} 账号已退出", "{} account has exited";client.name()),
+        Self::Unidentified=>crate::tr!("暂时无法确认此 {} 消息的账号", "Can't identify the account for this {} message yet";client.name()),
+        Self::Unavailable=>crate::tr!("{} 窗口暂时无法打开", "{} window can't be opened right now";client.name()),
+        Self::Busy=>crate::tr!("正在打开消息客户端，请稍后", "Opening the messaging app, please wait").into(),
         Self::Failed(message)=>message.clone(),
     }}
 }

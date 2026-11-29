@@ -244,7 +244,7 @@ fn compositor_blur_allowed() -> bool {
         if let (Some(at), Some(last)) = (at, last) { if at.elapsed() < Duration::from_secs(2) { return last; } }
         let allowed = system_transparency() != Some(false);
         if last.is_some_and(|last| last != allowed) || last.is_none() && !allowed {
-            glass_diagnostic(if allowed { "系统透明效果已开启，恢复合成引擎模糊" } else { "系统透明效果关闭，不使用合成引擎模糊" });
+            glass_diagnostic(if allowed { crate::tr!("系统透明效果已开启，恢复合成引擎模糊", "System transparency effects on; restoring compositor blur") } else { crate::tr!("系统透明效果关闭，不使用合成引擎模糊", "System transparency effects off; not using compositor blur") });
         }
         cache.set((Some(std::time::Instant::now()), Some(allowed)));
         allowed
@@ -257,7 +257,7 @@ fn glass_diagnostic(message: &str) {
     let path = crate::model::config_dir().join("glass-diagnostics.txt");
     if std::fs::metadata(&path).is_ok_and(|m| m.len() > 64 * 1024) { let _ = std::fs::write(&path, b""); }
     let transparency = {
-        match system_transparency() { Some(true) => "开", Some(false) => "关", None => "未知" }
+        match system_transparency() { Some(true) => "开", Some(false) => "关", None => crate::tr!("未知", "Unknown") }
     };
     if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
         let _ = writeln!(file, "{} · {} · 系统透明效果：{}", chrono::Local::now().format("%Y-%m-%d %H:%M:%S"), message, transparency);
@@ -647,13 +647,13 @@ impl Window {
     fn capture_targets(&self) -> capture::Targets {
         use capture::Target;
         [
-            Some(Target { hwnd: self.hwnd, name: "岛仔主窗口" }),
+            Some(Target { hwnd: self.hwnd, name: crate::tr!("岛仔主窗口", "Daozai main window") }),
             match &self.layering {
-                Layering::Active(layered) => Some(Target { hwnd: layered.display(), name: "岛仔分层显示窗口" }),
+                Layering::Active(layered) => Some(Target { hwnd: layered.display(), name: crate::tr!("岛仔分层显示窗口", "Daozai layered display window") }),
                 _ => None,
             },
-            self.crop.bridge.as_ref().map(|layer| Target { hwnd: layer.display(), name: "岛仔裁剪过渡窗口" }),
-            self.backdrop.as_ref().map(|backdrop| Target { hwnd: backdrop.hwnd(), name: "岛仔毛玻璃底板" }),
+            self.crop.bridge.as_ref().map(|layer| Target { hwnd: layer.display(), name: crate::tr!("岛仔裁剪过渡窗口", "Daozai crop transition window") }),
+            self.backdrop.as_ref().map(|backdrop| Target { hwnd: backdrop.hwnd(), name: crate::tr!("岛仔毛玻璃底板", "Daozai frosted glass backdrop") }),
         ]
     }
 
@@ -738,7 +738,7 @@ impl Window {
         }).unwrap_or_default();
         // 本机验证用：DAOZAI_OUTLINE_TEST=alpha 按 AMD 等路径处理；=opaque 再假装读回的画面没有透明通道。
         let opaque_surface=!direct_composition && (surface_needs_outline_clip(backend,&vendor,&renderer) || outline_test().is_some());
-        if opaque_surface{glass_diagnostic(&format!("渲染兼容：{vendor} {renderer} {backend:?}，不直接信任系统透明合成，首帧前先按轮廓裁剪"));}
+        if opaque_surface{glass_diagnostic(&crate::tr!("渲染兼容：{vendor} {renderer} {backend:?}，不直接信任系统透明合成，首帧前先按轮廓裁剪", "Render compatibility: {vendor} {renderer} {backend:?}; not trusting system transparent compositing, clipping to outline before the first frame";));}
         // 收紧外框只走 OpenGL 前缓冲读回；GPU 材质的透明交换链不收紧。
         let crop=Crop{supported:cc.gl.is_some() && !opaque_surface && !direct_composition,gl:cc.gl.clone(),..Default::default()};
         watch_drag(hwnd,cc.egui_ctx.clone(),Arc::clone(&crop.drag_wake));
@@ -855,7 +855,7 @@ impl Window {
         }
         if self.crop.bridge.is_none() {
             if let Ok(layered) = crate::layered::Layered::new() {
-                self.apply_capture_to_new_window(layered.display(), "岛仔裁剪过渡窗口");
+                self.apply_capture_to_new_window(layered.display(), crate::tr!("岛仔裁剪过渡窗口", "Daozai crop transition window"));
                 self.crop.bridge = Some(layered);
             }
         }
@@ -978,7 +978,7 @@ impl Window {
             if real && !rgba.chunks_exact(4).any(|pixel|pixel[3]!=0) {return false;}
             match crate::layered::Layered::new() {
                 Ok(mut layered)=>{
-                    let target = capture::Target { hwnd: layered.display(), name: "岛仔分层显示窗口" };
+                    let target = capture::Target { hwnd: layered.display(), name: crate::tr!("岛仔分层显示窗口", "Daozai layered display window") };
                     self.apply_capture_to_new_window(target.hwnd, target.name);
                     let targets = self.capture_targets();
                     let hwnd = self.hwnd;
@@ -986,22 +986,22 @@ impl Window {
                     match self.capture_exclusion.render(targets, Some(target), || layered.present(hwnd, size, frame)) {
                         Ok(true)=>{
                             self.outline.active=!real;
-                            glass_diagnostic(if real {"渲染兼容：已切换为分层窗口逐像素透明（边缘抗锯齿）"}
-                                else {"渲染兼容：读回的画面没有透明通道，按岛体轮廓补算边缘透明度（分层窗口，边缘抗锯齿）"});
+                            glass_diagnostic(if real {crate::tr!("渲染兼容：已切换为分层窗口逐像素透明（边缘抗锯齿）", "Render compatibility: switched to per-pixel transparent layered window (edge anti-aliasing)")}
+                                else {crate::tr!("渲染兼容：读回的画面没有透明通道，按岛体轮廓补算边缘透明度（分层窗口，边缘抗锯齿）", "Render compatibility: read-back frame has no alpha channel; computing edge alpha from the island outline (layered window, edge anti-aliasing)")});
                             self.layering=Layering::Active(layered);
                             return true;
                         }
                         Ok(false)=>return false,
                         Err(error)=>{
                             layered.detach(self.hwnd);
-                            glass_diagnostic(&format!("渲染兼容：首帧无法交给分层窗口，回到轮廓裁剪：{error:?}"));
+                            glass_diagnostic(&crate::tr!("渲染兼容：首帧无法交给分层窗口，回到轮廓裁剪：{error:?}", "Render compatibility: couldn't hand the first frame to the layered window, back to outline clipping: {error:?}";));
                             self.layering=Layering::Unavailable;
                             return false;
                         }
                     }
                 }
                 Err(error)=>{
-                    glass_diagnostic(&format!("渲染兼容：分层显示窗口创建失败：{error:?}"));
+                    glass_diagnostic(&crate::tr!("渲染兼容：分层显示窗口创建失败：{error:?}", "Render compatibility: failed to create layered display window: {error:?}";));
                     self.layering=Layering::Unavailable;return false;
                 }
             }
@@ -1017,7 +1017,7 @@ impl Window {
             // 切到分层窗口后，下一次 update 换回矩形区域（岛仔窗口本身已几乎不可见，只负责命中）。
             Ok(changed)=>changed,
             Err(error)=>{
-                glass_diagnostic(&format!("渲染兼容：分层窗口不可用，回到轮廓裁剪：{error:?}"));
+                glass_diagnostic(&crate::tr!("渲染兼容：分层窗口不可用，回到轮廓裁剪：{error:?}", "Render compatibility: layered window unavailable, back to outline clipping: {error:?}";));
                 layered.detach(self.hwnd);
                 self.layering=Layering::Unavailable;
                 self.glass=None;self.region=(i32::MIN,0,0,0);
@@ -1155,12 +1155,12 @@ impl Window {
                 if self.backdrop.is_none() {
                     match crate::composition::Backdrop::new() {
                         Ok(backdrop) => {
-                            self.apply_capture_to_new_window(backdrop.hwnd(), "岛仔毛玻璃底板");
-                            glass_diagnostic("合成引擎模糊底板已创建");
+                            self.apply_capture_to_new_window(backdrop.hwnd(), crate::tr!("岛仔毛玻璃底板", "Daozai frosted glass backdrop"));
+                            glass_diagnostic(crate::tr!("合成引擎模糊底板已创建", "Compositor blur backdrop created"));
                             self.backdrop = Some(backdrop);
                         }
                         Err(error) => {
-                            glass_diagnostic(&format!("合成引擎模糊层创建失败：{error:?}"));
+                            glass_diagnostic(&crate::tr!("合成引擎模糊层创建失败：{error:?}", "Failed to create compositor blur layer: {error:?}";));
                             self.blur_unavailable = true;
                         }
                     }
@@ -1172,7 +1172,7 @@ impl Window {
                     match self.capture_exclusion.render(targets, None, || backdrop.show(hwnd, &pieces, resident_key.as_deref())) {
                         Ok(()) => self.blur = true,
                         Err(error) => {
-                            glass_diagnostic(&format!("模糊层更新失败：{error:?}"));
+                            glass_diagnostic(&crate::tr!("模糊层更新失败：{error:?}", "Failed to update blur layer: {error:?}";));
                             backdrop.hide();
                             self.blur = false;
                             self.blur_unavailable = true;

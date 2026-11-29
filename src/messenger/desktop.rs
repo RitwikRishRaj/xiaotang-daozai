@@ -109,13 +109,13 @@ pub(crate) fn describe_process_windows(client:Messenger,pid:u32)->String{unsafe{
     let total=search.windows.len();
     let mut lines=search.windows.iter().take(12).map(|&window|{
         let mut rect=RECT::default();let _=GetWindowRect(window,&mut rect);
-        format!("{:#x} {} 样式 {:#010x}/{:#x} {}×{}{}{}{}",window.0 as usize,class_name(window),
+        crate::tr!("{:#x} {} 样式 {:#010x}/{:#x} {}×{}{}{}{}", "{:#x} {} style {:#010x}/{:#x} {}×{}{}{}{}";window.0 as usize,class_name(window),
             GetWindowLongW(window,GWL_STYLE)as u32,GetWindowLongW(window,GWL_EXSTYLE)as u32,rect.right-rect.left,rect.bottom-rect.top,
-            if IsWindowVisible(window).as_bool(){""}else{" 隐藏"},if IsIconic(window).as_bool(){" 最小化"}else{""},
-            if main_window(window,client){" 主窗口"}else{""})
+            if IsWindowVisible(window).as_bool(){""}else{crate::tr!(" 隐藏", " hidden")},if IsIconic(window).as_bool(){crate::tr!(" 最小化", " minimized")}else{""},
+            if main_window(window,client){crate::tr!(" 主窗口", " main window")}else{""})
     }).collect::<Vec<_>>();
-    if total>12{lines.push(format!("另有 {} 个",total-12));}
-    format!("进程 {pid} 顶层窗口 {total} 个：{}",lines.join("；"))
+    if total>12{lines.push(crate::tr!("另有 {} 个", "{} more";total-12));}
+    crate::tr!("进程 {pid} 顶层窗口 {total} 个：{}", "Process {pid} has {total} top-level windows: {}";lines.join("；"))
 }}
 /// 飞书主窗口的标题固定为应用名（切换消息、云文档等页面不变，关到托盘后仍保留）；
 /// 「在独立窗口打开」的会话、文档窗口与主窗口同进程、同类名、同样式，只有标题是会话或文档名。
@@ -235,11 +235,11 @@ pub(crate) fn rebuild_target(target:Target,paths:&[String])->Option<Target>{unsa
 fn open(target:Target,paths:&[String],_:bool)->Result<Target,OpenError>{unsafe{
     let unread=target.unread;
     let window=HWND(unread.window as *mut _);
-    if unread.pid==0 || window_pid(window)!=unread.pid {wake_step("提醒窗口已不属于该账号");return Err(OpenError::Unavailable);}
-    if !main_window(window,unread.source){wake_step(format!("提醒窗口不是主窗口（{}）",describe_window(window)));return Err(OpenError::Unavailable);}
-    if !matches(window,paths){wake_step("提醒窗口所属程序不在已知安装路径中");return Err(OpenError::Unavailable);}
+    if unread.pid==0 || window_pid(window)!=unread.pid {wake_step(crate::tr!("提醒窗口已不属于该账号", "Reminder window no longer belongs to this account"));return Err(OpenError::Unavailable);}
+    if !main_window(window,unread.source){wake_step(crate::tr!("提醒窗口不是主窗口（{}）", "Reminder window isn't the main window ({})";describe_window(window)));return Err(OpenError::Unavailable);}
+    if !matches(window,paths){wake_step(crate::tr!("提醒窗口所属程序不在已知安装路径中", "Reminder window's program isn't in a known install path"));return Err(OpenError::Unavailable);}
     // 不执行协议、托盘回调或鼠标键盘模拟，只恢复该消息保存的主窗口。
-    wake_step(format!("切前台 {}",describe_window(window)));
+    wake_step(crate::tr!("切前台 {}", "Bring to front {}";describe_window(window)));
     let show_queued=match wake_route(unread.source,IsWindowVisible(window).as_bool(),IsIconic(window).as_bool()) {
         WakeRoute::Restore=>Some(ShowWindowAsync(window,SW_RESTORE).as_bool()),
         WakeRoute::Show=>Some(ShowWindowAsync(window,SW_SHOW).as_bool()),
@@ -250,13 +250,13 @@ fn open(target:Target,paths:&[String],_:bool)->Result<Target,OpenError>{unsafe{
 }}
 
 fn finish_open(show_queued:Option<bool>,focus:impl FnOnce()->bool)->Result<(),OpenError>{
-    if show_queued==Some(false){wake_step("系统未接受窗口恢复请求");return Err(OpenError::Unavailable);}
-    if focus(){wake_step("系统已接受");return Ok(());}
+    if show_queued==Some(false){wake_step(crate::tr!("系统未接受窗口恢复请求", "System didn't accept the window restore request"));return Err(OpenError::Unavailable);}
+    if focus(){wake_step(crate::tr!("系统已接受", "System accepted"));return Ok(());}
     if show_queued==Some(true){
-        wake_step("恢复请求已提交，等待原窗口到前台");
+        wake_step(crate::tr!("恢复请求已提交，等待原窗口到前台", "Restore request sent, waiting for the original window to come to front"));
         Ok(())
     }else{
-        wake_step("系统拒绝切前台");
+        wake_step(crate::tr!("系统拒绝切前台", "System refused to bring to front"));
         Err(OpenError::Unavailable)
     }
 }
@@ -276,23 +276,23 @@ fn wake_route(source:Messenger,visible:bool,iconic:bool)->WakeRoute {
 /// 启动提醒窗口所属进程自己的程序（单实例：不会多开，飞书把已有主窗口显示出来），再等窗口出现。
 unsafe fn relaunch(target:Target,paths:&[String])->Result<Target,OpenError>{
     let pid=target.unread.pid;
-    let Some(path)=crate::smtc::player_process::image_path(pid) else{wake_step("无法读取客户端程序路径");return Err(OpenError::Unavailable);};
-    if !path_allowed(&normalized(&path),paths) {wake_step("客户端程序不在已知安装路径中");return Err(OpenError::Unavailable);}
+    let Some(path)=crate::smtc::player_process::image_path(pid) else{wake_step(crate::tr!("无法读取客户端程序路径", "Couldn't read client program path"));return Err(OpenError::Unavailable);};
+    if !path_allowed(&normalized(&path),paths) {wake_step(crate::tr!("客户端程序不在已知安装路径中", "Client executable is not in a known install path"));return Err(OpenError::Unavailable);}
     super::trust::launch_feishu(std::path::Path::new(&path),pid).map_err(|reason|{
         wake_step(reason);OpenError::Failed(reason.into())
     })?;
-    wake_step("窗口在托盘中，由客户端自己显示主窗口");
+    wake_step(crate::tr!("窗口在托盘中，由客户端自己显示主窗口", "Window is in the tray; letting the client show its main window"));
     let until=std::time::Instant::now()+std::time::Duration::from_secs(3);
     while std::time::Instant::now()<until {
         if let Some(shown)=visible_relaunched_target(target,paths){
-            if shown==target{wake_step("客户端已显示原主窗口");}
-            else{wake_step(format!("客户端已显示同一账号的新主窗口 · {:#x} → {:#x}",target.unread.window,shown.unread.window));}
+            if shown==target{wake_step(crate::tr!("客户端已显示原主窗口", "Client showed the original main window"));}
+            else{wake_step(crate::tr!("客户端已显示同一账号的新主窗口 · {:#x} → {:#x}", "Client showed a new main window for the same account · {:#x} → {:#x}";target.unread.window,shown.unread.window));}
             let window=HWND(shown.unread.window as *mut _);
             return finish_open(Some(true),||SetForegroundWindow(window).as_bool()).map(|_|shown);
         }
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
-    wake_step("客户端 3 秒内没有显示主窗口");Err(OpenError::Unavailable)
+    wake_step(crate::tr!("客户端 3 秒内没有显示主窗口", "Client did not show its main window within 3 seconds"));Err(OpenError::Unavailable)
 }
 
 unsafe fn visible_relaunched_target(original:Target,paths:&[String])->Option<Target>{

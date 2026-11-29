@@ -842,7 +842,7 @@ impl App {
         let (hover,_)=p.hover_t(&manage);
         if hover>0.0 {p.fill(x+4.0,my+2.0,w-8.0,row-2.0,7.0,Color32::from_white_alpha((hover*10.0) as u8));}
         let full=if qweather{self.weather_source.config.saved.len()}else{self.settings.weather_saved.len()}>=weather::MAX_CITIES;
-        p.text(x+18.0,my+19.0,"＋",11.0,W::Semibold,theme::GRAY,H::Center);
+        p.text(x+18.0,my+19.0,crate::tr!("＋", "＋"),11.0,W::Semibold,theme::GRAY,H::Center);
         p.text(x+32.0,my+19.0,if full{crate::tr!("管理城市", "Manage cities")}else{crate::tr!("添加或管理城市", "Add or manage cities")},11.0,W::Regular,theme::GRAY,H::Left);
         if manage.clicked() {pick=Some(Pick::Manage);}
         if c.live && self.weather.picker_open && c.ui.input(|i|i.key_pressed(egui::Key::Escape)) {pick=Some(Pick::Close);}

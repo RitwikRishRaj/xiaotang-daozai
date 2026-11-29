@@ -39,7 +39,7 @@ pub fn configure_startup(
 pub fn take_startup_failure() -> Option<String> {
     let error = eframe::egui_wgpu::winit::take_direct_composition_error();
     if let Some(error) = &error {
-        log(&format!("透明交换链初始化失败，退回普通绘制：{error}"));
+        log(&crate::tr!("透明交换链初始化失败，退回普通绘制：{error}", "Transparent swap chain init failed, falling back to normal drawing: {error}";));
     }
     error
 }
@@ -48,7 +48,7 @@ pub fn report_run_failure(result: &eframe::Result<()>) -> bool {
     let _ = take_startup_failure();
     if let Err(eframe::Error::Wgpu(eframe::egui_wgpu::WgpuError::DirectComposition(error))) = result
     {
-        log(&format!("透明交换链运行失败，退回普通绘制：{error}"));
+        log(&crate::tr!("透明交换链运行失败，退回普通绘制：{error}", "Transparent swap chain failed while running, falling back to normal drawing: {error}";));
         true
     } else {
         false
@@ -258,7 +258,7 @@ impl Runtime {
         options: Options,
     ) -> Result<Self, String> {
         if render_state.adapter.get_info().backend != eframe::wgpu::Backend::Dx12 {
-            return Err("材质需要 Direct3D 12 兼容渲染".into());
+            return Err(crate::tr!("材质需要 Direct3D 12 兼容渲染", "Materials need Direct3D 12 compatible rendering").into());
         }
         Ok(Self {
             pipeline: Pipeline::new(render_state, shader)?,
@@ -281,7 +281,7 @@ impl Runtime {
 
     pub fn debug(render_state: &eframe::egui_wgpu::RenderState) -> Result<Self, String> {
         let material = Self::load(render_state, pipeline::DEBUG_SHADER, Options::default())?;
-        log("调试材质已加载");
+        log(crate::tr!("调试材质已加载", "Debug material loaded"));
         Ok(material)
     }
 
@@ -349,7 +349,7 @@ impl Runtime {
         if ctx.will_discard() {
             return Ok(None);
         }
-        let hwnd = window.material_window().ok_or("透明交换链不可用")?;
+        let hwnd = window.material_window().ok_or(crate::tr!("透明交换链不可用", "Transparent swap chain unavailable"))?;
         if !unsafe { windows::Win32::UI::WindowsAndMessaging::IsWindowVisible(hwnd) }.as_bool() {
             return Ok(Some(Duration::from_millis(20)));
         }
@@ -459,7 +459,7 @@ impl Runtime {
         };
 
         if self.budget.exceeded(started.elapsed()) {
-            return Err("材质通道连续 120 帧超过 4 ms".into());
+            return Err(crate::tr!("材质通道连续 120 帧超过 4 ms", "Material pass exceeded 4 ms for 120 frames in a row").into());
         }
         self.ready = shape.is_some();
         if let Some(shape) = shape {
@@ -481,7 +481,7 @@ impl Runtime {
     }
 
     pub fn report_failure(error: &str) {
-        log(&format!("材质已停用，退回普通绘制：{error}"));
+        log(&crate::tr!("材质已停用，退回普通绘制：{error}", "Material disabled, falling back to normal drawing: {error}";));
     }
 }
 

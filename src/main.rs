@@ -138,7 +138,7 @@ impl Shell {
             && unsafe{windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow().0 as isize}!=unread.window{return false;}
         let foreground=self.messengers.foreground(&[unread.source]);
         if !self.app.confirm_messenger_open(unread,foreground){return false;}
-        messenger::windows::trace(format!("唤起 {} 账号 {}：已在前台",unread.source.name(),unread.pid));
+        messenger::windows::trace(daozai::tr!("唤起 {} 账号 {}：已在前台", "Activate {} account {}: already in foreground";unread.source.name(),unread.pid));
         self.messengers.viewed_client(unread.source,unread.pid);
         true
     }
@@ -146,7 +146,7 @@ impl Shell {
     #[cfg(windows)]
     fn clear_exited_messengers(&mut self,ctx:&egui::Context){
         for unread in self.messengers.exited(&self.app.pending_messengers){
-            messenger::windows::trace(format!("清除已退出的{}提醒 账号 {}",unread.source.name(),unread.pid));
+            messenger::windows::trace(daozai::tr!("清除已退出的{}提醒 账号 {}", "Clear alert for exited {} account {}";unread.source.name(),unread.pid));
             if self.tray_opening.as_ref().is_some_and(|(target,_)|*target==unread) || self.opening_messenger.is_some_and(|(target,_)|target==unread){
                 self.app.messenger_unavailable(daozai::tr!("{} 账号已退出", "{} has closed";unread.source.name()));
             }
@@ -268,16 +268,16 @@ impl Shell {
         diagnostics::graphics(cc);
         let running_compat=cc.wgpu_render_state.is_some();
         daozai::renderer::set_compat_dx12(cc.wgpu_render_state.as_ref().is_some_and(|state|state.adapter.get_info().backend==eframe::wgpu::Backend::Dx12));
-        diagnostics::startup("加载本地配置");
+        diagnostics::startup(daozai::tr!("加载本地配置", "Load local config"));
         let mut app = App::new(&cc.egui_ctx, Options::default());
         #[cfg(all(windows, feature = "sdk-material"))]
         let material_debug = daozai::material::debug_requested();
         app.render_compat_running=running_compat;
         #[cfg(feature="record")] let quota_demo=std::env::var("DAOZAI_QUOTA_DEMO").is_ok();
         #[cfg(not(feature="record"))] let quota_demo=false;
-        diagnostics::startup("迁移配置");
+        diagnostics::startup(daozai::tr!("迁移配置", "Migrate config"));
         if !quota_demo{app.migrate_merged_switches();}
-        diagnostics::startup("启动剪贴板记录");
+        diagnostics::startup(daozai::tr!("启动剪贴板记录", "Start clipboard history"));
         if std::env::args().any(|arg|arg=="--settings"){app.open_settings();}
         if std::env::args().any(|arg|arg=="--calendar"){app.open_calendar(None);}
         #[cfg(feature="record")]
@@ -286,7 +286,7 @@ impl Shell {
         if std::env::var("DAOZAI_CAL_DEMO").is_ok(){app.calendar_demo();}
         #[cfg(feature="record")]
         if let Ok(mode)=std::env::var("DAOZAI_QUOTA_DEMO"){app.quota_demo(&mode);}
-        diagnostics::startup("初始化媒体和托盘");
+        diagnostics::startup(daozai::tr!("初始化媒体和托盘", "Initialize media and tray"));
         let media = smtc::shared();
         let media_enabled=smtc::spawn_poller(media.clone(),cc.egui_ctx.clone());
         media_enabled.store(app.settings.visible_pages[0],std::sync::atomic::Ordering::Relaxed);
@@ -298,13 +298,13 @@ impl Shell {
             minimal: app.settings.minimal,
             autostart,
         })};
-        diagnostics::startup("初始化通知监听");
+        diagnostics::startup(daozai::tr!("初始化通知监听", "Initialize notification listener"));
         #[cfg(windows)]
         app.start_plugin_notices(&cc.egui_ctx);
         #[cfg(windows)]
         let incoming=if app.settings.read_notifications {match daozai::system::connect_with_settings(cc.egui_ctx.clone(),&app.settings){Ok(rx)=>Some(rx),Err(e)=>{app.listener_status=daozai::tr!("Windows 无法读取通知：{}", "Could not read Windows notifications: {}";e.code());None}}}else{None};
         // 音频、网络与输入法查询由后台完成，避免首帧等待系统服务。
-        diagnostics::startup("创建后台采样与窗口");
+        diagnostics::startup(daozai::tr!("创建后台采样与窗口", "Create background sampling and windows"));
         let initial_input=None;
         #[cfg(windows)] let system_state=daozai::system::Snapshot::default();
         #[cfg(windows)] let system_rx=daozai::system::observe(cc.egui_ctx.clone(),system_state.clone(),initial_input);
@@ -712,7 +712,7 @@ impl eframe::App for Shell {
             if bounds.is_some_and(|b|self.native.as_mut().is_some_and(|w|w.place_on_display(scale,b,offset,self.app.settings.dock,shift,self.horizontal_width))) {
                 self.placed_bounds=bounds;
                 if !self.placed {
-                    diagnostics::startup("目标屏幕物理坐标定位完成，已请求显示");
+                    diagnostics::startup(daozai::tr!("目标屏幕物理坐标定位完成，已请求显示", "Positioned on target screen in physical coordinates; show requested"));
                     self.placed=true;
                     ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
                 }
@@ -819,12 +819,12 @@ impl eframe::App for Shell {
                 match self.messengers.foreground(&sources){
                     Some((source,pid))=>{
                         if self.app.pending_messengers.iter().any(|u|u.viewed_by(source,pid)){
-                            messenger::windows::trace(format!("岛上清除 {} 账号 {pid}（前台切换={foreground_changed}）",source.name()));
+                            messenger::windows::trace(daozai::tr!("岛上清除 {} 账号 {pid}（前台切换={foreground_changed}）", "Island cleared {} account {pid} (foreground changed={foreground_changed})";source.name()));
                             self.messengers.viewed_client(source,pid);
                             self.app.viewed_client(source,pid);
                         }
                     }
-                    None=>if foreground_changed{messenger::windows::trace(format!("前台切换但不是消息客户端主窗口：{}；岛上未读 {:?}",messenger::windows::describe_foreground(),self.app.pending_messengers.iter().map(|u|(u.source.name(),u.pid)).collect::<Vec<_>>()));},
+                    None=>if foreground_changed{messenger::windows::trace(daozai::tr!("前台切换但不是消息客户端主窗口：{}；岛上未读 {:?}", "Foreground changed but not to a messenger main window: {}; island unread {:?}";messenger::windows::describe_foreground(),self.app.pending_messengers.iter().map(|u|(u.source.name(),u.pid)).collect::<Vec<_>>()));},
                 }
             }
             if self.tray_opening.as_ref().is_some_and(|(unread,_)|!self.app.pending_messengers.contains(unread)){
@@ -853,7 +853,7 @@ impl eframe::App for Shell {
                         self.app.messenger_unavailable(error.message(unread.source));
                     }
                     Err(std::sync::mpsc::TryRecvError::Disconnected)=>{
-                        messenger::windows::trace(format!("唤起 {} 账号 {}：唤起线程异常结束，未返回结果",unread.source.name(),unread.pid));
+                        messenger::windows::trace(daozai::tr!("唤起 {} 账号 {}：唤起线程异常结束，未返回结果", "Activate {} account {}: activation thread ended abnormally without a result";unread.source.name(),unread.pid));
                         self.tray_opening=None;self.app.messenger_unavailable(daozai::tr!("{} 暂时无法响应，请重试", "{} is unavailable. Try again.";unread.source.name()));
                     }
                     Err(std::sync::mpsc::TryRecvError::Empty)=>{}
@@ -864,7 +864,7 @@ impl eframe::App for Shell {
                 else if started.elapsed()>=Duration::from_secs(4){
                     self.opening_messenger=None;
                     if !self.confirm_messenger_open(unread){
-                        messenger::windows::trace(format!("唤起 {} 账号 {}：等待原窗口到前台超时（前台是 {}）",unread.source.name(),unread.pid,messenger::windows::describe_foreground()));
+                        messenger::windows::trace(daozai::tr!("唤起 {} 账号 {}：等待原窗口到前台超时（前台是 {}）", "Activate {} account {}: timed out waiting for the original window to come to the foreground (foreground is {})";unread.source.name(),unread.pid,messenger::windows::describe_foreground()));
                         self.app.messenger_unavailable(daozai::tr!("{}尚未切到前台，可点图标重试", "{} did not come to the foreground. Click the icon to retry.";unread.source.name()));
                     }
                 }
@@ -1148,19 +1148,19 @@ impl eframe::App for Shell {
                         self.clear_exited_messengers(ctx);
                         if !self.app.pending_messengers.contains(&unread){
                             if was_pending{
-                                messenger::windows::trace(format!("唤起 {} 账号 {}：未开始，账号进程已退出",unread.source.name(),unread.pid));
+                                messenger::windows::trace(daozai::tr!("唤起 {} 账号 {}：未开始，账号进程已退出", "Wake {} account {}: not started, account process has exited";unread.source.name(),unread.pid));
                                 self.app.messenger_unavailable(OpenError::Exited.message(unread.source));
                             }
                             continue;
                         }
                         if self.tray_opening.is_some(){
-                            messenger::windows::trace(format!("唤起 {} 账号 {}：未开始，上一次唤起还没结束",unread.source.name(),unread.pid));
+                            messenger::windows::trace(daozai::tr!("唤起 {} 账号 {}：未开始，上一次唤起还没结束", "Wake {} account {}: not started, previous wake still in progress";unread.source.name(),unread.pid));
                             self.app.messenger_unavailable(OpenError::Busy.message(unread.source));ctx.request_repaint();continue;
                         }
                         match self.messengers.request(unread,&self.app.settings).start(ctx.clone()){
                             Ok(rx)=>self.tray_opening=Some((unread,rx)),
                             Err(error)=>{
-                                messenger::windows::trace(format!("唤起 {} 账号 {}：未开始 {error:?}",unread.source.name(),unread.pid));
+                                messenger::windows::trace(daozai::tr!("唤起 {} 账号 {}：未开始 {error:?}", "Wake {} account {}: not started {error:?}";unread.source.name(),unread.pid));
                                 if error==OpenError::Unidentified{self.app.reveal_messenger_notice(unread);}
                                 self.app.messenger_unavailable(error.message(unread.source));ctx.request_repaint();
                             }

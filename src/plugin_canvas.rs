@@ -36,23 +36,23 @@ struct RawCanvas {
 impl Canvas {
     pub(crate) fn parse(value: serde_json::Value) -> Result<Self, String> {
         let raw: RawCanvas =
-            serde_json::from_value(value).map_err(|error| format!("画布格式有误（{error}）"))?;
+            serde_json::from_value(value).map_err(|error| crate::tr!("画布格式有误（{error}）", "Invalid canvas format ({error})";))?;
         if !(40.0..=360.0).contains(&raw.height) {
-            return Err("画布高度必须在 40 到 360 之间".into());
+            return Err(crate::tr!("画布高度必须在 40 到 360 之间", "Canvas height must be between 40 and 360").into());
         }
         Self::parse_nodes(raw, false)
     }
 
     pub(crate) fn parse_pinned(mut value: serde_json::Value) -> Result<(f32, Self), String> {
-        let obj = value.as_object_mut().ok_or("常驻画布需要一个对象")?;
+        let obj = value.as_object_mut().ok_or(crate::tr!("常驻画布需要一个对象", "Always-on canvas must be an object"))?;
         let width = obj.remove("width").and_then(|width| width.as_f64())
             .filter(|width| (1.0..=156.0).contains(width))
-            .ok_or("常驻画布宽度须在 1 到 156 之间")?;
+            .ok_or(crate::tr!("常驻画布宽度须在 1 到 156 之间", "Always-on canvas width must be between 1 and 156"))?;
         obj.entry("height").or_insert(serde_json::json!(22));
         let raw: RawCanvas = serde_json::from_value(value)
-            .map_err(|error| format!("常驻画布格式有误（{error}）"))?;
+            .map_err(|error| crate::tr!("常驻画布格式有误（{error}）", "Invalid always-on canvas format ({error})";))?;
         if raw.height != 22.0 {
-            return Err("常驻画布高度须为 22".into());
+            return Err(crate::tr!("常驻画布高度须为 22", "Always-on canvas height must be 22").into());
         }
         Ok((width as f32, Self::parse_nodes(raw, true)?))
     }
@@ -60,7 +60,7 @@ impl Canvas {
     fn parse_nodes(raw: RawCanvas, pinned: bool) -> Result<Self, String> {
         for (name, binding) in &raw.binds {
             if !valid_name(name) || !binding.valid() {
-                return Err(format!("画布绑定无效（{name}）"));
+                return Err(crate::tr!("画布绑定无效（{name}）", "Invalid canvas binding ({name})";));
             }
         }
         let mut budget = Budget {
@@ -76,7 +76,7 @@ impl Canvas {
         let nodes = budget.nodes(raw.nodes, 1)?;
         if pinned {
             if budget.nodes > 60 {
-                return Err("常驻画布最多 60 个节点".into());
+                return Err(crate::tr!("常驻画布最多 60 个节点", "Always-on canvas allows at most 60 nodes").into());
             }
             fn has_interaction(nodes: &[Node]) -> bool {
                 nodes.iter().any(|node| node.hit.is_some() || node.hover.is_some()
@@ -88,7 +88,7 @@ impl Canvas {
                     || matches!(&node.kind, Kind::Group { group, .. } if has_interaction(group)))
             }
             if has_interaction(&nodes) {
-                return Err("常驻画布只支持绑定、数字翻动与横向滚动文字".into());
+                return Err(crate::tr!("常驻画布只支持绑定、数字翻动与横向滚动文字", "Always-on canvas only supports bindings, number flips and horizontally scrolling text").into());
             }
         }
         Ok(Self {
@@ -103,7 +103,7 @@ impl Canvas {
             for node in nodes {
                 match &node.kind {
                     Kind::Image { image, .. } if !exists(image) => {
-                        return Err(format!("画布引用的包内图片不存在（{image}）"));
+                        return Err(crate::tr!("画布引用的包内图片不存在（{image}）", "Canvas references a missing bundled image ({image})";));
                     }
                     Kind::Group { group, .. } => check(group, exists)?,
                     _ => {}
@@ -168,7 +168,7 @@ impl<'de> Deserialize<'de> for Color {
 
         let parse = |name: String| -> Result<Self, D::Error> {
             color_name(&name)
-                .ok_or_else(|| serde::de::Error::custom(format!("画布颜色无效（{name}）")))
+                .ok_or_else(|| serde::de::Error::custom(crate::tr!("画布颜色无效（{name}）", "Invalid canvas color ({name})";)))
         };
         match Raw::deserialize(input)? {
             Raw::Name(name) => parse(name),
@@ -464,7 +464,7 @@ impl<'de> Deserialize<'de> for PetMood {
                 .into_iter()
                 .find(|expression| expression.key() == name)
                 .map(Self::Expression)
-                .ok_or_else(|| D::Error::custom("无效的岛仔表情")),
+                .ok_or_else(|| D::Error::custom(crate::tr!("无效的岛仔表情", "Invalid Daozai expression"))),
         }
     }
 }
@@ -513,11 +513,11 @@ struct Budget<'a> {
 impl Budget<'_> {
     fn nodes(&mut self, nodes: Vec<RawNode>, depth: usize) -> Result<Vec<Node>, String> {
         if depth > MAX_DEPTH && !nodes.is_empty() {
-            return Err("画布最多嵌套 8 层".into());
+            return Err(crate::tr!("画布最多嵌套 8 层", "Canvas allows at most 8 levels of nesting").into());
         }
         self.nodes += nodes.len();
         if self.nodes > MAX_NODES {
-            return Err("画布最多 1500 个节点".into());
+            return Err(crate::tr!("画布最多 1500 个节点", "Canvas allows at most 1500 nodes").into());
         }
         nodes
             .into_iter()
@@ -529,7 +529,7 @@ impl Budget<'_> {
         if self.binds.contains_key(name) {
             Ok(())
         } else {
-            Err(format!("画布绑定不存在（{name}）"))
+            Err(crate::tr!("画布绑定不存在（{name}）", "Canvas binding not found ({name})";))
         }
     }
 
@@ -538,7 +538,7 @@ impl Budget<'_> {
             if (min..=max).contains(&value) {
                 Ok(())
             } else {
-                Err(format!("画布{name}必须为 {min} 到 {max} 之间的有限值"))
+                Err(crate::tr!("画布{name}必须为 {min} 到 {max} 之间的有限值", "Canvas {name} must be a finite value between {min} and {max}";))
             }
         };
         match number {
@@ -555,7 +555,7 @@ impl Budget<'_> {
     }
 
     fn coord(&self, number: &Num) -> Validation {
-        self.number(number, -COORD_LIMIT, COORD_LIMIT, "坐标")
+        self.number(number, -COORD_LIMIT, COORD_LIMIT, crate::tr!("坐标", "coordinate"))
     }
 
     fn coords(&self, numbers: &[Num]) -> Validation {
@@ -563,11 +563,11 @@ impl Budget<'_> {
     }
 
     fn length(&self, number: &Num) -> Validation {
-        self.number(number, 0.0, COORD_LIMIT, "长度")
+        self.number(number, 0.0, COORD_LIMIT, crate::tr!("长度", "length"))
     }
 
     fn positive(&self, number: &Num) -> Validation {
-        self.number(number, f32::MIN_POSITIVE, COORD_LIMIT, "长度")
+        self.number(number, f32::MIN_POSITIVE, COORD_LIMIT, crate::tr!("长度", "length"))
     }
 
     fn bounds(&self, bounds: &Bounds) -> Validation {
@@ -590,7 +590,7 @@ impl Budget<'_> {
                 || stops.iter().any(|(pos, _)| !(0.0..=1.0).contains(pos))
                 || stops.windows(2).any(|pair| pair[0].0 > pair[1].0)
             {
-                return Err("画布渐变至少需要两个色标，位置须在 0 到 1 内按顺序排列".into());
+                return Err(crate::tr!("画布渐变至少需要两个色标，位置须在 0 到 1 内按顺序排列", "Canvas gradient needs at least two color stops, ordered with positions from 0 to 1").into());
             }
             stops.iter().try_for_each(|(_, color)| self.color(color))
         };
@@ -633,18 +633,18 @@ impl Budget<'_> {
         let kind = self.kind(&mut raw, depth)?;
         if let Some(id) = &raw.id {
             if !valid_name(id) || !self.ids.insert(id.clone()) {
-                return Err(format!("画布节点 id 无效或重复（{id}）"));
+                return Err(crate::tr!("画布节点 id 无效或重复（{id}）", "Canvas node id invalid or duplicated ({id})";));
             }
         }
         self.live_fields(&kind, &raw)?;
         let fill = match (raw.fill, raw.color) {
             (None, color) if matches!(kind, Kind::Text { .. }) => color,
             (fill, None) => fill,
-            _ => return Err("画布文字颜色只能在 fill 或 color 中定义一次".into()),
+            _ => return Err(crate::tr!("画布文字颜色只能在 fill 或 color 中定义一次", "Canvas text color can be set only once, in fill or color").into()),
         };
         let glow = match raw.glow {
             Some(RawGlow::Enabled(true)) => Some(Glow::Default),
-            Some(RawGlow::Enabled(false)) => return Err("画布发光需写 true 或颜色".into()),
+            Some(RawGlow::Enabled(false)) => return Err(crate::tr!("画布发光需写 true 或颜色", "Canvas glow must be true or a color").into()),
             Some(RawGlow::Color(color)) => {
                 self.color(&color)?;
                 Some(Glow::Color(color))
@@ -654,7 +654,7 @@ impl Budget<'_> {
         let width = raw.width.unwrap_or(Num::Literal(1.0));
         let opacity = raw.opacity.unwrap_or(Num::Literal(1.0));
         self.length(&width)?;
-        self.number(&opacity, 0.0, 1.0, "透明度")?;
+        self.number(&opacity, 0.0, 1.0, crate::tr!("透明度", "opacity"))?;
         if let Some(dash) = &raw.dash {
             dash.iter().try_for_each(|number| self.positive(number))?;
         }
@@ -700,13 +700,13 @@ impl Budget<'_> {
         .filter(|present| *present)
         .count();
         if count != 1 {
-            return Err("画布节点必须包含一种图元".into());
+            return Err(crate::tr!("画布节点必须包含一种图元", "Canvas node must contain one primitive").into());
         }
         if let Some(image) = raw.image.take() {
-            let rect = raw.rect.take().ok_or("画布图片缺少 rect")?;
+            let rect = raw.rect.take().ok_or(crate::tr!("画布图片缺少 rect", "Canvas image is missing rect"))?;
             self.bounds(&rect)?;
             if !valid_image_path(&image) {
-                return Err(format!("画布图片须为包内 PNG 或 SVG（{image}）"));
+                return Err(crate::tr!("画布图片须为包内 PNG 或 SVG（{image}）", "Canvas image must be a bundled PNG or SVG ({image})";));
             }
             return Ok(Kind::Image {
                 image,
@@ -715,10 +715,10 @@ impl Budget<'_> {
             });
         }
         if let Some(icon) = raw.icon.take() {
-            let rect = raw.rect.take().ok_or("画布图标缺少 rect")?;
+            let rect = raw.rect.take().ok_or(crate::tr!("画布图标缺少 rect", "Canvas icon is missing rect"))?;
             self.bounds(&rect)?;
             let svg_path = crate::plugin_setting_catalog::icon_path(&icon)
-                .ok_or_else(|| format!("未识别的画布图标（{icon}）"))?;
+                .ok_or_else(|| crate::tr!("未识别的画布图标（{icon}）", "Unrecognized canvas icon ({icon})";))?;
             let path = path::parse(svg_path, MAX_PATH_COMMANDS - self.commands)?;
             self.commands += path.len();
             return Ok(Kind::Icon { path, rect });
@@ -750,7 +750,7 @@ impl Budget<'_> {
         }
         if let Some(points) = raw.points.take() {
             if points.len() < 2 {
-                return Err("画布折线至少需要两个点".into());
+                return Err(crate::tr!("画布折线至少需要两个点", "Canvas polyline needs at least two points").into());
             }
             for point in &points {
                 self.coords(point)?;
@@ -772,27 +772,27 @@ impl Budget<'_> {
         if let Some(pet) = raw.pet.take() {
             self.pets += 1;
             if self.pets > 1 {
-                return Err("每个画布最多放一只岛仔".into());
+                return Err(crate::tr!("每个画布最多放一只岛仔", "Each canvas can hold at most one Daozai").into());
             }
             if raw.looping.is_some() {
-                return Err("岛仔动画通过 pet.motion 声明".into());
+                return Err(crate::tr!("岛仔动画通过 pet.motion 声明", "Declare Daozai animation with pet.motion").into());
             }
             if pet.motion != PetMotion::None
                 || matches!(pet.mood, PetMood::Expressions | PetMood::Expression(_))
             {
                 self.loops += 1;
                 if self.loops > 8 {
-                    return Err("画布最多同时循环 8 个节点".into());
+                    return Err(crate::tr!("画布最多同时循环 8 个节点", "Canvas can loop at most 8 nodes at once").into());
                 }
             }
             if let Some(id) = pet.id {
                 if raw.id.as_ref().is_some_and(|other| *other != id) {
-                    return Err("岛仔节点的 id 不一致".into());
+                    return Err(crate::tr!("岛仔节点的 id 不一致", "Daozai node id mismatch").into());
                 }
                 raw.id = Some(id);
             }
             self.coords(&pet.at)?;
-            self.number(&pet.size, 12.0, 96.0, "岛仔大小")?;
+            self.number(&pet.size, 12.0, 96.0, crate::tr!("岛仔大小", "Daozai size"))?;
             return Ok(Kind::Pet {
                 at: pet.at,
                 size: pet.size,
@@ -800,7 +800,7 @@ impl Budget<'_> {
                 motion: pet.motion,
             });
         }
-        let group = self.nodes(raw.group.take().ok_or("画布分组缺少节点")?, depth + 1)?;
+        let group = self.nodes(raw.group.take().ok_or(crate::tr!("画布分组缺少节点", "Canvas group is missing nodes"))?, depth + 1)?;
         let clip = raw.clip.take();
         if let Some(clip) = &clip {
             self.bounds(clip)?;
@@ -826,30 +826,30 @@ impl Budget<'_> {
     fn text(&mut self, raw: &mut RawNode, text: String) -> Result<Kind, String> {
         self.text += text.chars().count();
         if self.text > MAX_TEXT {
-            return Err("画布文字最多 2000 字".into());
+            return Err(crate::tr!("画布文字最多 2000 字", "Canvas text allows at most 2000 characters").into());
         }
         if text
             .chars()
             .any(|ch| ch.is_control() && !matches!(ch, '\n' | '\r' | '\t'))
         {
-            return Err("画布文字含非法字符".into());
+            return Err(crate::tr!("画布文字含非法字符", "Canvas text contains invalid characters").into());
         }
-        let at = raw.at.take().ok_or("画布文字缺少 at")?;
-        let size = raw.size.take().ok_or("画布文字缺少 size")?;
+        let at = raw.at.take().ok_or(crate::tr!("画布文字缺少 at", "Canvas text is missing at"))?;
+        let size = raw.size.take().ok_or(crate::tr!("画布文字缺少 size", "Canvas text is missing size"))?;
         let weight = raw.weight.take().unwrap_or(400);
         let lines = raw.lines.take().unwrap_or(1);
         let max_width = raw.max_width.take();
         let font = raw.font.take();
         self.coords(&at)?;
-        self.number(&size, 6.0, 96.0, "字号")?;
+        self.number(&size, 6.0, 96.0, crate::tr!("字号", "font size"))?;
         if let Some(max_width) = &max_width {
             self.positive(max_width)?;
         }
         if !(1..=1000).contains(&weight) || lines == 0 {
-            return Err("画布文字需要有效字重和行数".into());
+            return Err(crate::tr!("画布文字需要有效字重和行数", "Canvas text needs a valid font weight and line count").into());
         }
         if font.as_deref().is_some_and(|name| !valid_name(name)) {
-            return Err("画布字体名称无效".into());
+            return Err(crate::tr!("画布字体名称无效", "Invalid canvas font name").into());
         }
         Ok(Kind::Text {
             text,
@@ -869,26 +869,26 @@ impl Budget<'_> {
             .as_ref()
             .is_some_and(|animation| !(120..=1200).contains(&animation.ms))
         {
-            return Err("画布过渡时长必须在 120 到 1200 毫秒之间".into());
+            return Err(crate::tr!("画布过渡时长必须在 120 到 1200 毫秒之间", "Canvas transition duration must be between 120 and 1200 ms").into());
         }
         if let Some(animation) = &raw.looping {
             self.loops += 1;
             if self.loops > 8 || animation.period_ms < 800 {
-                return Err("画布最多同时循环 8 个节点，且周期至少为 800 毫秒".into());
+                return Err(crate::tr!("画布最多同时循环 8 个节点，且周期至少为 800 毫秒", "Canvas can loop at most 8 nodes at once, with a period of at least 800 ms").into());
             }
         }
         if let Some(hit) = &raw.hit {
             self.hits += 1;
             if self.hits > 64 {
-                return Err("画布最多 64 个点击区域".into());
+                return Err(crate::tr!("画布最多 64 个点击区域", "Canvas allows at most 64 click areas").into());
             }
             if !hit.valid() {
-                return Err("画布点击内容无效".into());
+                return Err(crate::tr!("画布点击内容无效", "Invalid canvas click content").into());
             }
         }
         if let Some(hover) = &raw.hover {
             if let Some(opacity) = &hover.opacity {
-                self.number(opacity, 0.0, 1.0, "悬停透明度")?;
+                self.number(opacity, 0.0, 1.0, crate::tr!("悬停透明度", "hover opacity"))?;
             }
             if let Some(lift) = &hover.lift {
                 self.coord(lift)?;
@@ -898,32 +898,32 @@ impl Budget<'_> {
             }
             if let Some(hint) = &hover.hint {
                 if !crate::plugin_status::valid_text(hint, 40) {
-                    return Err("画布悬停提示需要 1 至 40 字的单行文字".into());
+                    return Err(crate::tr!("画布悬停提示需要 1 至 40 字的单行文字", "Canvas hover tip must be single-line text of 1 to 40 characters").into());
                 }
                 self.text += hint.chars().count();
                 if self.text > MAX_TEXT {
-                    return Err("画布文字最多 2000 字".into());
+                    return Err(crate::tr!("画布文字最多 2000 字", "Canvas text allows at most 2000 characters").into());
                 }
             }
         }
         if let Some(scroll) = &raw.scroll {
             if !matches!(kind, Kind::Group { clip: Some(_), .. }) || !scroll.valid() {
-                return Err("画布滚动区需要分组、裁剪区域和有效内容高度".into());
+                return Err(crate::tr!("画布滚动区需要分组、裁剪区域和有效内容高度", "Canvas scroll area needs a group, a clip region and a valid content height").into());
             }
         }
         if !raw.tips.is_empty() {
             if !matches!(kind, Kind::Polyline { .. }) {
-                return Err("画布悬停读数只能用于折线".into());
+                return Err(crate::tr!("画布悬停读数只能用于折线", "Canvas hover readout only works on polylines").into());
             }
             for tip in &raw.tips {
                 self.coord(&Num::Literal(tip.x))?;
             }
         }
         if raw.roll && !matches!(kind, Kind::Text { .. }) {
-            return Err("画布数字翻动只能用于文字".into());
+            return Err(crate::tr!("画布数字翻动只能用于文字", "Canvas number flip only works on text").into());
         }
         if raw.burst.is_some() && raw.id.is_none() {
-            return Err("画布一次性效果需要节点 id".into());
+            return Err(crate::tr!("画布一次性效果需要节点 id", "Canvas one-shot effect needs a node id").into());
         }
         Ok(())
     }

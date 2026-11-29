@@ -198,8 +198,8 @@ fn detail_from(value:&serde_json::Value,id:u64)->Option<(NowPlaying,String)>{
 
 #[test]
 fn detail_response_fills_metadata_only_for_the_same_song(){
-    let body=serde_json::json!({"code":200,"songs":[{"id":1316574753u64,"name":"等你等到我心痛","artists":[{"name":"张学友"}],
-        "album":{"name":"张学友4合1珍藏集","picUrl":"https://p2.music.126.net/a8p2P1JofrH7C23LLtF_Yw==/109951169235647752.jpg"},"duration":253533}]});
+    let body=serde_json::json!({"code":200,"songs":[{"id":1316574753u64,"name":crate::tr!("等你等到我心痛", "Waiting for You Till My Heart Aches"),"artists":[{"name":crate::tr!("张学友", "Jacky Cheung")}],
+        "album":{"name":crate::tr!("张学友4合1珍藏集", "Jacky Cheung 4-in-1 Collection"),"picUrl":"https://p2.music.126.net/a8p2P1JofrH7C23LLtF_Yw==/109951169235647752.jpg"},"duration":253533}]});
     let (media,cover)=detail_from(&body,1316574753).unwrap();
     assert_eq!((media.title.as_str(),media.artist.as_str(),media.album.as_str()),("等你等到我心痛","张学友","张学友4合1珍藏集"));
     assert!((media.duration-253.533).abs()<1e-6);assert!(cover.ends_with("?param=256y256"),"封面按缩略图尺寸请求");
@@ -227,10 +227,10 @@ fn detail_lookup_runs_in_background_retries_then_stops(){
         }
     }
     wait(&mut cache);cache.get_with(7,|_|panic!("三次失败后这首歌不再请求"));
-    let found=(NowPlaying{title:"新歌".into(),song_id:Some(8),playback_type:MediaKind::Music,..Default::default()},String::new());
+    let found=(NowPlaying{title:crate::tr!("新歌", "New song").into(),song_id:Some(8),playback_type:MediaKind::Music,..Default::default()},String::new());
     let value=found.clone();cache.get_with(8,move|_|Some(value));wait(&mut cache);
     assert_eq!(cache.get_with(8,|_|panic!("已有结果不再请求")).unwrap().0.title,"新歌","换歌后重新查询");
-    let wrong=(NowPlaying{title:"别的歌".into(),song_id:Some(10),..Default::default()},String::new());
+    let wrong=(NowPlaying{title:crate::tr!("别的歌", "Another song").into(),song_id:Some(10),..Default::default()},String::new());
     cache.get_with(9,move|_|Some(wrong));wait(&mut cache);
     assert!(cache.get_with(9,|_|None).is_none(),"返回其他歌曲 ID 时不套用");
 }
@@ -431,7 +431,7 @@ fn search_queue<R:Read>(reader:R,key:&str,id:u64)->Result<Option<(NowPlaying,Str
     }
     impl<'de> Visitor<'de> for List<'_> {
         type Value=();
-        fn expecting(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{f.write_str("歌曲数组")}
+        fn expecting(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{f.write_str(crate::tr!("歌曲数组", "song array"))}
         fn visit_seq<A:SeqAccess<'de>>(self,mut seq:A)->Result<(),A::Error>{
             while let Some(value)=seq.next_element::<serde_json::Value>()? {
                 if let Some(hit)=track(&value).filter(|t|t.0.song_id==Some(self.id)){*self.found=Some(hit);return Err(A::Error::custom(FOUND));}
@@ -442,7 +442,7 @@ fn search_queue<R:Read>(reader:R,key:&str,id:u64)->Result<Option<(NowPlaying,Str
     struct Root<'a>{key:&'a str,id:u64,found:&'a mut Option<(NowPlaying,String)>}
     impl<'de> Visitor<'de> for Root<'_> {
         type Value=();
-        fn expecting(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{f.write_str("队列对象")}
+        fn expecting(&self,f:&mut std::fmt::Formatter)->std::fmt::Result{f.write_str(crate::tr!("队列对象", "queue object"))}
         fn visit_map<A:MapAccess<'de>>(self,mut map:A)->Result<(),A::Error>{
             while let Some(name)=map.next_key::<String>()? {
                 if name==self.key {map.next_value_seed(List{id:self.id,found:&mut *self.found})?;}

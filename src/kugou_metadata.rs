@@ -145,7 +145,7 @@ fn read_slice_in(pid:u32,exe:&str,filename:&str,state:&mut Scan,slice:Duration)-
 /// 每首歌的扫描结果写入歌词诊断日志（曲长影响歌词匹配），便于定位长期运行后找不到的问题。
 fn log_scan(filename:&str,outcome:&str,state:&Scan,round:usize){
     if cfg!(test){return;}
-    let line=format!("{} 酷狗曲长 · {filename} → {outcome} 第{round}轮 扫描{}MB 用时{}ms\n",
+    let line=crate::tr!("{} 酷狗曲长 · {filename} → {outcome} 第{round}轮 扫描{}MB 用时{}ms\n", "{} Kugou duration · {filename} → {outcome} round {round}, scanned {} MB in {} ms\n";
         std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs(),state.bytes/1024/1024,state.spent.as_millis());
     crate::resources::append_log(&crate::model::config_dir().join("diagnostics"),"lyrics.log",&line);
 }
@@ -178,7 +178,7 @@ impl Cache {
         if *reported || since.elapsed()<Duration::from_secs(3) {return;}
         *reported=true;
         let windows=kugou_windows();
-        let shown=if windows.is_empty(){"无".to_owned()}else{windows.iter().map(|text|format!("{text}（{}字）",text.chars().count())).collect::<Vec<_>>().join("；")};
+        let shown=if windows.is_empty(){crate::tr!("无", "None").to_owned()}else{windows.iter().map(|text|crate::tr!("{text}（{}字）", "{text} ({} chars)";text.chars().count())).collect::<Vec<_>>().join("；")};
         let line=format!("{} 酷狗曲长 · {title} - {artist}（{}字）→ 未匹配到酷狗窗口，窗口标题：{shown}
 ",
             std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs(),title.chars().count()+artist.chars().count()+3);
@@ -219,7 +219,7 @@ impl Cache {
             let mut state=self.scan.take().unwrap_or_else(||Scan::from(self.resume));
             match read_slice(key.0,&key.1,&mut state,SLICE) {
                 Step::Found(value,base)=>{
-                    log_scan(&key.1,"命中",&state,self.failures+1);
+                    log_scan(&key.1,crate::tr!("命中", "hit"),&state,self.failures+1);
                     super::music_compat::set("KuGou.exe",super::music_compat::Item::Duration,super::music_compat::Support::Ok);
                     self.value=Some(value);self.hint=Some((key.0,base));
                 }
@@ -228,7 +228,7 @@ impl Cache {
                     self.failures+=1;self.checked=Some(Instant::now());self.resume=state.cursor;
                     log_scan(&key.1,"未找到",&state,self.failures);
                     if self.failures>=RETRY.len() {
-                        super::music_compat::set("KuGou.exe",super::music_compat::Item::Duration,super::music_compat::Support::Unavailable("这首歌在酷狗内存里没有找到时长".into()));
+                        super::music_compat::set("KuGou.exe",super::music_compat::Item::Duration,super::music_compat::Support::Unavailable(crate::tr!("这首歌在酷狗内存里没有找到时长", "Couldn't find this song's duration in Kugou's memory").into()));
                     }
                 }
             }

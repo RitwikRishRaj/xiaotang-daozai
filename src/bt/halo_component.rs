@@ -112,7 +112,7 @@ impl Component {
                         if enabled { b"1" } else { b"0" },
                     )
                 })
-                .map_err(|_| "无法保存电量增强开关")?;
+                .map_err(|_| crate::tr!("无法保存电量增强开关", "Couldn't save the battery enhancement switch"))?;
             state.enabled = enabled;
             state.error = None;
             state.update_result = None;
@@ -195,7 +195,7 @@ impl Component {
         if result.is_err() {
             let mut state = self.state.lock().unwrap_or_else(|error| error.into_inner());
             state.work = None;
-            state.error = Some("无法启动组件安装任务".into());
+            state.error = Some(crate::tr!("无法启动组件安装任务", "Couldn't start the component install task").into());
         }
     }
 }
@@ -254,7 +254,7 @@ fn read_manifest(reader: impl Read) -> Result<(ComponentVersion, Package), &'sta
     reader
         .take(MANIFEST_LIMIT + 1)
         .read_to_end(&mut bytes)
-        .map_err(|_| "无法读取电量组件发布信息")?;
+        .map_err(|_| crate::tr!("无法读取电量组件发布信息", "Couldn't read battery component release info"))?;
     if bytes.len() as u64 > MANIFEST_LIMIT {
         return Err(INVALID);
     }
@@ -331,15 +331,15 @@ fn request_component(
     const REDIRECT_ERROR: &str = "电量组件下载地址发生非预期跳转";
     let manifest = matches!(resource, Resource::Manifest);
     let network_error = if manifest {
-        "无法获取电量组件，请检查网络后重试"
+        crate::tr!("无法获取电量组件，请检查网络后重试", "Couldn't get the battery component. Check your network and try again")
     } else {
-        "无法下载电量组件，请重试"
+        crate::tr!("无法下载电量组件，请重试", "Couldn't download the battery component. Try again")
     };
     let mut url = first.clone();
     // 发布附件最多经过仓库附件页和文件服务器两跳。
     for _ in 0..3 {
         if cancel.load(Ordering::Relaxed) {
-            return Err("已取消下载".into());
+            return Err(crate::tr!("已取消下载", "Download canceled").into());
         }
         let mut request = agent
             .get(url.as_str())
@@ -349,7 +349,7 @@ fn request_component(
             request = request.set("Cache-Control", "no-cache");
         }
         let response = request.call().map_err(|error| match error {
-            ureq::Error::Status(404, _) if manifest => "官方电量组件暂未发布",
+            ureq::Error::Status(404, _) if manifest => crate::tr!("官方电量组件暂未发布", "Official battery component not released yet"),
             _ => network_error,
         })?;
         match response.status() {
@@ -371,7 +371,7 @@ fn binary_path(directory: &Path, package: &Package) -> PathBuf {
 }
 
 fn cached(directory: &Path, cancel: &AtomicBool) -> Result<PathBuf, String> {
-    let invalid = || "电量组件需要重新下载".to_owned();
+    let invalid = || crate::tr!("电量组件需要重新下载", "Battery component needs to be downloaded again").to_owned();
     let receipt = File::open(directory.join(RECEIPT)).map_err(|_| invalid())?;
     let package = serde_json::from_reader::<_, Receipt>(receipt.take(1024))
         .ok()
@@ -398,7 +398,7 @@ fn download(
     let response = request_component(&agent, &manifest_url(), Resource::Manifest, cancel)?;
     let (version, package) = read_manifest(response.into_reader())?;
     if cancel.load(Ordering::Relaxed) {
-        return Err("已取消下载".into());
+        return Err(crate::tr!("已取消下载", "Download canceled").into());
     }
     if bundled_version.is_some_and(|bundled| version <= bundled) {
         return Ok(None);
@@ -408,7 +408,7 @@ fn download(
             return Ok(Some(Prepared::existing(path)));
         }
     }
-    let asset_url = Url::parse(&package.url).map_err(|_| "电量组件下载地址无效")?;
+    let asset_url = Url::parse(&package.url).map_err(|_| crate::tr!("电量组件下载地址无效", "Invalid battery component download URL"))?;
     let response = request_component(&agent, &asset_url, Resource::Asset, cancel)?;
     prepare(directory, package, cancel, response.into_reader()).map(Some)
 }
@@ -475,24 +475,24 @@ fn preview_asset() -> Result<Option<(Package, PathBuf, File)>, String> {
         package: Receipt,
     }
     let path = std::env::current_exe()
-        .map_err(|_| "无法找到测试版程序")?
+        .map_err(|_| crate::tr!("无法找到测试版程序", "Couldn't find the test build program"))?
         .with_file_name(TEST_FEED);
     let feed = match File::open(path) {
         Ok(file) => file,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(_) => return Err("无法读取本地验收源".into()),
+        Err(_) => return Err(crate::tr!("无法读取本地验收源", "Couldn't read the local acceptance feed").into()),
     };
-    let feed: Feed = serde_json::from_reader(feed.take(4096)).map_err(|_| "本地验收源格式无效")?;
+    let feed: Feed = serde_json::from_reader(feed.take(4096)).map_err(|_| crate::tr!("本地验收源格式无效", "Invalid local acceptance feed format"))?;
     if !feed.artifact.is_absolute()
         || feed.artifact.file_name().and_then(|name| name.to_str()) != Some("daozai-halo.exe")
     {
-        return Err("本地验收组件路径无效".into());
+        return Err(crate::tr!("本地验收组件路径无效", "Invalid local acceptance component path").into());
     }
     let package = feed
         .package
         .package(String::new())
-        .ok_or("本地验收组件校验信息无效")?;
-    let file = File::open(&feed.artifact).map_err(|_| "无法读取本地验收组件")?;
+        .ok_or(crate::tr!("本地验收组件校验信息无效", "Invalid local acceptance component checksum info"))?;
+    let file = File::open(&feed.artifact).map_err(|_| crate::tr!("无法读取本地验收组件", "Couldn't read the local acceptance component"))?;
     Ok(Some((package, feed.artifact, file)))
 }
 
@@ -516,10 +516,10 @@ impl Prepared {
 
     fn install(self, directory: &Path) -> Result<PathBuf, String> {
         if let Some((staged, receipt)) = self.installation {
-            crate::model::replace_file(&staged.0, &self.path).map_err(|_| "无法安装电量组件")?;
-            let metadata = serde_json::to_vec(&receipt).map_err(|_| "无法保存电量组件版本")?;
+            crate::model::replace_file(&staged.0, &self.path).map_err(|_| crate::tr!("无法安装电量组件", "Couldn't install the battery component"))?;
+            let metadata = serde_json::to_vec(&receipt).map_err(|_| crate::tr!("无法保存电量组件版本", "Couldn't save the battery component version"))?;
             crate::model::atomic_write(&directory.join(RECEIPT), &metadata)
-                .map_err(|_| "无法保存电量组件版本")?;
+                .map_err(|_| crate::tr!("无法保存电量组件版本", "Couldn't save the battery component version"))?;
         }
         Ok(self.path)
     }
@@ -537,7 +537,7 @@ fn prepare(
     if available {
         return Ok(Prepared::existing(path));
     }
-    fs::create_dir_all(directory).map_err(|_| "无法创建电量组件目录")?;
+    fs::create_dir_all(directory).map_err(|_| crate::tr!("无法创建电量组件目录", "Couldn't create the battery component folder"))?;
     let temporary = Temporary(directory.join(format!(
         ".download-{}-{}",
         std::process::id(),
@@ -547,10 +547,10 @@ fn prepare(
         .create_new(true)
         .write(true)
         .open(&temporary.0)
-        .map_err(|_| "无法写入电量组件目录")?;
+        .map_err(|_| crate::tr!("无法写入电量组件目录", "Couldn't write to the battery component folder"))?;
     updates::transfer(&mut input, &mut output, &package, cancel, |_| {})
-        .map_err(|_| "电量组件下载不完整或校验失败")?;
-    output.sync_all().map_err(|_| "无法保存电量组件")?;
+        .map_err(|_| crate::tr!("电量组件下载不完整或校验失败", "Battery component download incomplete or checksum failed"))?;
+    output.sync_all().map_err(|_| crate::tr!("无法保存电量组件", "Couldn't save the battery component"))?;
     Ok(Prepared {
         path,
         installation: Some((

@@ -207,9 +207,9 @@ fn classify_failure(output: &Output, json: &Value) -> Failure {
     ]) {
         Failure::Login
     } else if has(&["too many requests", "resource_exhausted", "status code 429"]) {
-        Failure::Temporary("Antigravity 额度查询暂时受限".into())
+        Failure::Temporary(crate::tr!("Antigravity 额度查询暂时受限", "Antigravity quota lookup is temporarily limited").into())
     } else {
-        Failure::Temporary("暂未读到 Antigravity 额度，请稍后重试".into())
+        Failure::Temporary(crate::tr!("暂未读到 Antigravity 额度，请稍后重试", "Antigravity quota not available yet. Try again later").into())
     }
 }
 
@@ -396,7 +396,7 @@ fn run(exe: &Path, arguments: &str, dir: &Path, timeout: Duration) -> Result<Out
     let deadline = Instant::now() + timeout;
     let start_error = |_| Failure::Message(START_ERROR.into());
     let (job, process, stdout, stderr) = start(exe, arguments, dir).map_err(start_error)?;
-    let pipe_error = |_| Failure::Temporary("无法读取 Antigravity CLI 输出".into());
+    let pipe_error = |_| Failure::Temporary(crate::tr!("无法读取 Antigravity CLI 输出", "Couldn't read Antigravity CLI output").into());
     let stdout = read_pipe(stdout, MAX_REPORT).map_err(pipe_error)?;
     let stderr = read_pipe(stderr, MAX_DIAGNOSTICS).map_err(pipe_error)?;
     let wait = deadline
@@ -405,11 +405,11 @@ fn run(exe: &Path, arguments: &str, dir: &Path, timeout: Duration) -> Result<Out
     match unsafe { WaitForSingleObject(handle(&process), wait) } {
         WAIT_OBJECT_0 => {}
         WAIT_TIMEOUT => return Err(Failure::Temporary(TIMEOUT.into())),
-        _ => return Err(Failure::Temporary("无法读取 Antigravity CLI 状态".into())),
+        _ => return Err(Failure::Temporary(crate::tr!("无法读取 Antigravity CLI 状态", "Couldn't read Antigravity CLI status").into())),
     }
     let mut code = 0;
     unsafe { GetExitCodeProcess(handle(&process), &mut code) }
-        .map_err(|_| Failure::Temporary("无法读取 Antigravity CLI 状态".into()))?;
+        .map_err(|_| Failure::Temporary(crate::tr!("无法读取 Antigravity CLI 状态", "Couldn't read Antigravity CLI status").into()))?;
     drop(job);
     let receive = |pipe: Receiver<io::Result<Vec<u8>>>| {
         let wait = deadline.saturating_duration_since(Instant::now());

@@ -113,7 +113,7 @@ fn query(kugou:bool,playing:bool)->Option<(f64,f64)> {
             Some(value)=>{
                 if found.layout.learned && invalid_learned(slot,value.map(|v|v.0),playing) {
                     compat::forget(player.module,found.stamp,found.size);
-                    super::music_log::state(player.topic,"自动适配的位置已失效，重新适配");
+                    super::music_log::state(player.topic,crate::tr!("自动适配的位置已失效，重新适配", "Auto-calibrated position is no longer valid; recalibrating"));
                     slot.found=None;slot.stuck=None;
                     slot.learner=Some(Learner::new(found.pid,found.base,found.stamp,found.size,0));
                     return None;
@@ -130,7 +130,7 @@ fn query(kugou:bool,playing:bool)->Option<(f64,f64)> {
             Learn::Found(position)=>{
                 let (pid,base,stamp,size)=(learner.pid,learner.base,learner.stamp,learner.size);
                 compat::remember(player.module,stamp,size,position);
-                super::music_log::state(player.topic,&format!("已自动适配：{} 时间戳{stamp:08x} 大小{size} 进度位置{position:#x}",player.module));
+                super::music_log::state(player.topic,&crate::tr!("已自动适配：{} 时间戳{stamp:08x} 大小{size} 进度位置{position:#x}", "Auto-calibrated: {} timestamp {stamp:08x} size {size} progress offset {position:#x}";player.module));
                 compat::set(player.exe,Item::Progress,Support::Learned);
                 let found=Found{pid,base,stamp,size,layout:Layout{position,duration:None,learned:true}};
                 slot.found=Some(found);
@@ -144,7 +144,7 @@ fn query(kugou:bool,playing:bool)->Option<(f64,f64)> {
                 }
                 slot.rejected=Some(learner.pid);slot.missed=Some(Instant::now());
                 let older=older_than_table(player,learner.stamp);
-                let reason=format!("{} 版本不在适配表里，自动适配失败（{reason}）{}",player.module,if older{"，比已适配的版本旧，提醒用户更新"}else{"，比已适配的版本新，待补适配"});
+                let reason=crate::tr!("{} 版本不在适配表里，自动适配失败（{reason}）{}", "{} version not in the supported-version table; auto-calibration failed ({reason}){}";player.module,if older{crate::tr!("，比已适配的版本旧，提醒用户更新", ", older than the supported versions; ask the user to update")}else{crate::tr!("，比已适配的版本新，待补适配", ", newer than the supported versions; support still to be added")});
                 super::music_log::state(player.topic,&reason);
                 compat::set(player.exe,Item::Progress,Support::Unavailable(reason));
                 if older {compat::outdated(player.exe);}
@@ -161,14 +161,14 @@ fn query(kugou:bool,playing:bool)->Option<(f64,f64)> {
     match discover(player) {
         Ok(found)=>{
             slot.found=Some(found);slot.missed=None;slot.stuck=None;
-            let (state,support)=if found.layout.learned {("已自动适配（沿用上次学到的位置），读取内存进度",Support::Learned)}else{("已适配，读取内存进度",Support::Ok)};
+            let (state,support)=if found.layout.learned {(crate::tr!("已自动适配（沿用上次学到的位置），读取内存进度", "Auto-calibrated (reusing the last learned position); reading progress from memory"),Support::Learned)}else{(crate::tr!("已适配，读取内存进度", "Supported; reading progress from memory"),Support::Ok)};
             super::music_log::state(player.topic,state);
             compat::set(player.exe,Item::Progress,support);
             sample(player,found).flatten()
         }
         Err(Miss{reason,unknown:Some((pid,base,stamp,size))})=>{
             // 不在适配表里：开始按数据特征自动适配，需要播放几秒。
-            super::music_log::state(player.topic,&format!("{reason}，开始自动适配"));
+            super::music_log::state(player.topic,&crate::tr!("{reason}，开始自动适配", "{reason}; starting auto-calibration";));
             compat::set(player.exe,Item::Progress,Support::Learning);
             slot.learner=Some(Learner::new(pid,base,stamp,size,0));
             None
@@ -228,22 +228,22 @@ fn discover(player:&Player)->Result<Found,Miss> {
 }
 
 fn discover_in(process:&str,module:&str,layout:impl Fn(u32,u32)->Option<Layout>)->Result<Found,Miss> {
-    let mut reason=format!("未找到 {process}");
+    let mut reason=crate::tr!("未找到 {process}", "{process} not found";);
     // 先从进程快照按名称筛出播放器，只向核实后的播放器申请内存读取权限。
     for id in super::player_process::pids_named(process) {
         if !super::player_process::image_is(id,process){continue;}
         let p=Process(unsafe{OpenProcess(0x410,0,id)});
-        if p.0.is_null(){reason=format!("无法读取 {process}（权限不足）");continue;}
+        if p.0.is_null(){reason=crate::tr!("无法读取 {process}（权限不足）", "Can't read {process} (insufficient permissions)";);continue;}
         if !name(p.0,0).eq_ignore_ascii_case(process){continue;}
         let mut modules=[0usize;1024];let mut size=0;
         if unsafe{K32EnumProcessModules(p.0,modules.as_mut_ptr(),std::mem::size_of_val(&modules) as u32,&mut size)}==0{continue;}
-        reason=format!("{process} 未加载 {module}");
+        reason=crate::tr!("{process} 未加载 {module}", "{process} hasn't loaded {module}";);
         for &base in modules.iter().take(size as usize/std::mem::size_of::<usize>()) {
             if !name(p.0,base).eq_ignore_ascii_case(module){continue;}
-            let Some((stamp,image_size))=pe_identity(p.0,base) else{return Err(format!("无法读取 {module} 文件头").into());};
+            let Some((stamp,image_size))=pe_identity(p.0,base) else{return Err(crate::tr!("无法读取 {module} 文件头", "Can't read the {module} file header";).into());};
             if let Some(layout)=layout(stamp,image_size) {return Ok(Found{pid:id,base,stamp,size:image_size,layout});}
-            let version=module_path(p.0,base).map_or_else(||"未知".into(),|path|super::music_log::file_version(&path));
-            return Err(Miss{reason:format!("{module} 版本不在适配表里：{version} 时间戳{stamp:08x} 大小{image_size}"),unknown:Some((id,base,stamp,image_size))});
+            let version=module_path(p.0,base).map_or_else(||crate::tr!("未知", "Unknown").into(),|path|super::music_log::file_version(&path));
+            return Err(Miss{reason:crate::tr!("{module} 版本不在适配表里：{version} 时间戳{stamp:08x} 大小{image_size}", "{module} version not in the supported-version table: {version} timestamp {stamp:08x} size {image_size}";),unknown:Some((id,base,stamp,image_size))});
         }
     }
     Err(reason.into())
@@ -292,8 +292,8 @@ impl Learner {
         if self.sections.is_none() {
             match writable_sections(p.0,self.base) {
                 Some(sections) if sections.iter().map(|s|s.1).sum::<usize>()<=LEARN_LIMIT=>self.sections=Some(sections),
-                Some(_)=>return Learn::Failed("组件数据区过大"),
-                None=>return Learn::Failed("无法读取组件结构"),
+                Some(_)=>return Learn::Failed(crate::tr!("组件数据区过大", "Module data section too large")),
+                None=>return Learn::Failed(crate::tr!("无法读取组件结构", "Can't read the module structure")),
             }
         }
         let sections=self.sections.clone().unwrap_or_default();
@@ -316,7 +316,7 @@ impl Learner {
                 let mut new=vec![0u8;len];
                 if !read_into(p.0,self.base+rva,&mut new){continue;}
                 self.candidates.extend(advancing(old,&new,gap).into_iter().map(|(offset,value)|(rva+offset,value)));
-                if self.candidates.len()>4096 {return Learn::Failed("候选过多");}
+                if self.candidates.len()>4096 {return Learn::Failed(crate::tr!("候选过多", "Too many candidates"));}
             }
         } else {
             let base=self.base;
@@ -348,9 +348,9 @@ fn advancing(old:&[u8],new:&[u8],gap:f64)->Vec<(usize,f64)> {
 /// 同步增长的其他计时只会比播放位置大，例如酷狗紧挨着进度的解码位置总是领先几秒；
 /// 候选太多说明特征不够明确，放弃。
 fn decide(candidates:&[(usize,f64)],rounds:u8)->Learn {
-    if candidates.is_empty() {return Learn::Failed("没有找到随播放增长的读数");}
+    if candidates.is_empty() {return Learn::Failed(crate::tr!("没有找到随播放增长的读数", "No reading found that grows with playback"));}
     if rounds<LEARN_ROUNDS {return Learn::Pending;}
-    if candidates.len()>8 {return Learn::Failed("随播放增长的读数太多，无法确定");}
+    if candidates.len()>8 {return Learn::Failed(crate::tr!("随播放增长的读数太多，无法确定", "Too many readings grow with playback; can't tell which"));}
     let low=candidates.iter().map(|(_,v)|*v).fold(f64::MAX,f64::min);
     Learn::Found(candidates.iter().filter(|(_,v)|*v-low<=0.5).map(|(offset,_)|*offset).min().unwrap_or_default())
 }

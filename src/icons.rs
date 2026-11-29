@@ -59,7 +59,7 @@ impl Cache {
 fn load_preview(path:&Path)->Loaded {
     let info=std::fs::metadata(path);
     let is_dir=info.as_ref().is_ok_and(|metadata|metadata.is_dir());
-    let metadata=info.map(|metadata|if is_dir{"文件夹".into()}else{crate::model::human_size(metadata.len())}).unwrap_or_else(|_|"已移动".into());
+    let metadata=info.map(|metadata|if is_dir{crate::tr!("文件夹", "Folder").into()}else{crate::model::human_size(metadata.len())}).unwrap_or_else(|_|crate::tr!("已移动", "Moved").into());
     Loaded{image:file_icon(path,is_dir),metadata}
 }
 
