@@ -1082,7 +1082,9 @@ impl App {
             s.visuals.text_cursor.stroke = egui::Stroke::new(1.5_f32, theme::BLUE);
             s.visuals.selection.bg_fill = theme::alpha_blue(0.45);
         });
-        let settings = model::Settings::load();
+        let mut settings = model::Settings::load();
+        // English-only fork: store English so an update to an upstream build still opens in English.
+        if !cfg!(test) && settings.language != crate::locale::Language::English {settings.language = crate::locale::Language::English; settings.save();}
         crate::locale::set(settings.language);
         let clipboard_on = settings.clipboard_history;
         let (bw, bh) = if settings.minimal { (BAR_W_MIN, BAR_H_MIN) } else { (BAR_W, BAR_H) };

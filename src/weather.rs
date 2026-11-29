@@ -84,6 +84,13 @@ impl Day {
     pub fn display_label(&self) -> &str {
         match self.label.as_str() {
             "今天" => crate::tr!("今天", "Today"),
+            // "Tomorrow" is too wide for the forecast column, so English shows the weekday like the other days.
+            "明天" if crate::locale::is_english() => {
+                use chrono::Datelike;
+                chrono::NaiveDate::parse_from_str(&self.date, "%Y-%m-%d")
+                    .map(|d| ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][d.weekday().num_days_from_monday() as usize])
+                    .unwrap_or("Tmrw")
+            }
             "周一" => crate::tr!("周一", "Mon"),
             "周二" => crate::tr!("周二", "Tue"),
             "周三" => crate::tr!("周三", "Wed"),
@@ -250,9 +257,9 @@ fn http_agent_for(proxy: Option<&str>) -> ureq::Agent {
 
 fn http_agent() -> ureq::Agent {http_agent_for(None)}
 
-/// 按网络出口定位；国内常见出口能拿到中文城市名。
+/// Locate by the network exit; city names come back in English.
 pub fn locate(agent: &ureq::Agent) -> Result<Position, String> {
-    locate_with_sources(agent,&[("https://ipwho.is/?lang=zh-CN",false),("https://free.freeipapi.com/api/v1/json",true)],network_proxy().as_deref())
+    locate_with_sources(agent,&[("https://ipwho.is/",false),("https://free.freeipapi.com/api/v1/json",true)],network_proxy().as_deref())
 }
 
 fn locate_with_sources(agent: &ureq::Agent, sources: &[(&str,bool)], proxy: Option<&str>) -> Result<Position,String> {
@@ -382,7 +389,7 @@ pub fn search_cities(agent: &ureq::Agent, name: &str) -> Result<Vec<Position>, S
     let mut error=None;
     for query in city_queries(name) {
         let mut url=url::Url::parse("https://geocoding-api.open-meteo.com/v1/search").map_err(|_|"定位服务地址无效")?;
-        url.query_pairs_mut().append_pair("name",&query).append_pair("count","10").append_pair("language","zh").append_pair("format","json");
+        url.query_pairs_mut().append_pair("name",&query).append_pair("count","10").append_pair("language",if is_cjk(&query){"zh"}else{"en"}).append_pair("format","json");
         match get(agent,&url,"城市搜索") {
             Ok(value)=>found.extend(city_candidates(&value)),
             Err(message)=>error=Some(message),

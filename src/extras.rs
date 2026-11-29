@@ -2442,7 +2442,8 @@ impl App {
                         });
                     }
                     0=>{
-                        settings_card(ui,|ui|{
+                        // English-only fork: the language picker exists only for upstream's tests.
+                        if cfg!(test) {settings_card(ui,|ui|{
                             use crate::locale::Language;
                             settings_control_row_right(ui,crate::tr!("界面语言", "Language"),|ui|{
                                 let languages=[(Language::Chinese,"简体中文"),(Language::English,"English")];
@@ -2452,7 +2453,7 @@ impl App {
                                     ctx.request_repaint_of(egui::ViewportId::ROOT);
                                 }
                             });
-                        });
+                        });}
                         settings_label(ui,crate::tr!("设置页外观", "Settings Appearance"));
                         settings_card(ui,|ui|{
                             use crate::settings_theme::SettingsTheme;

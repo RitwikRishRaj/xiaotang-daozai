@@ -44,8 +44,9 @@ pub fn set(language: Language) {
 }
 
 pub fn is_english() -> bool {
+    // English-only fork: the app always shows English; tests still exercise both languages.
     #[cfg(not(test))]
-    return ENGLISH.load(Ordering::Relaxed);
+    return true;
     #[cfg(test)]
     ENGLISH.get()
 }

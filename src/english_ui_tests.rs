@@ -1,0 +1,70 @@
+use super::*;
+
+// English-only fork: every island page and settings tab must draw no Chinese text.
+fn chinese(text: &str) -> bool {
+    text.chars().any(|c| matches!(c, '\u{4e00}'..='\u{9fff}' | '\u{3000}'..='\u{303f}' | '\u{ff00}'..='\u{ffef}'))
+}
+
+fn chinese_texts(shapes: &[egui::epaint::ClippedShape], place: &str, found: &mut Vec<String>) {
+    for shape in shapes {
+        if let egui::Shape::Text(t) = &shape.shape {
+            // "简体中文" is the language picker, which only exists in test builds.
+            // "10月28日 周三" is the test harness's fixed date; the app formats the real date in English (main.rs local_now).
+            if chinese(&t.galley.text().replace('＋', "")) && !matches!(t.galley.text(), "简体中文" | "10月28日 周三") {
+                let line = format!("{place}: {:?}", t.galley.text());
+                if !found.contains(&line) {found.push(line);}
+            }
+        }
+    }
+}
+
+#[test]
+fn english_ui_draws_no_chinese() {
+    let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut h = H::new();
+    crate::locale::set(crate::locale::Language::English); // after H::new, which applies the saved (Chinese) setting
+    let mut found = Vec::new();
+
+    // Weather labels are stored in Chinese and translated for display, so feed a forecast that includes "明天".
+    h.app.weather.snapshot = Some(crate::weather::Snapshot {
+        place: "Bhubaneswar".into(), temp: 25.0,
+        days: [("今天", "2026-11-29"), ("明天", "2026-11-30"), ("周二", "2026-12-01"), ("周三", "2026-12-02"), ("周四", "2026-12-03"), ("周五", "2026-12-04"), ("周六", "2026-12-05")]
+            .into_iter().map(|(label, date)| crate::weather::Day {label: label.into(), date: date.into(), high: 28.0, low: 20.0, ..Default::default()}).collect(),
+        at: chrono::Utc::now().timestamp(), ..Default::default()
+    });
+    for page in 0..crate::app::PAGE_NAMES.len() {
+        h.app.set_page_visible(page, true);
+        h.app.show_page(page);
+        h.hover(H::local(250.0, 65.0), 1.0);
+        let texts = h.shapes.iter().filter(|s| matches!(s.shape, egui::Shape::Text(_))).count();
+        assert!(texts > 1, "island page {page} did not open");
+        chinese_texts(&h.shapes, &format!("island page {page} ({})", crate::app::PAGE_NAMES[page]), &mut found);
+    }
+    h.hover(Pos2::new(900.0, 600.0), 1.0);
+    chinese_texts(&h.shapes, "collapsed island", &mut found);
+
+    h.app.open_settings();
+    h.ctx.set_embed_viewports(false);
+    let output = std::sync::Arc::new(Mutex::new(None));
+    let capture = output.clone();
+    egui::Context::set_immediate_viewport_renderer(move |ctx, mut viewport| {
+        let id = viewport.ids.this;
+        let raw = egui::RawInput {
+            viewport_id: id,
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(600.0, 450.0))),
+            viewports: std::iter::once((id, egui::ViewportInfo::default())).collect(),
+            ..Default::default()
+        };
+        *capture.lock().unwrap() = Some(ctx.run(raw, |ctx| (viewport.viewport_ui_cb)(ctx)));
+    });
+    for tab in 0..17 {
+        h.app.settings_tab = tab;
+        for _ in 0..3 {let _ = h.ctx.run(Default::default(), |ctx| h.app.settings_ui(ctx, false));}
+        if let Some(frame) = output.lock().unwrap().take() {
+            chinese_texts(&frame.shapes, &format!("settings tab {tab} ({})", crate::extras::settings_tab_group_for_tests(tab)), &mut found);
+        }
+    }
+
+    crate::locale::set(crate::locale::Language::Chinese);
+    assert!(found.is_empty(), "Chinese text in the English UI ({}):\n{}", found.len(), found.join("\n"));
+}
