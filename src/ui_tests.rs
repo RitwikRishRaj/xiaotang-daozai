@@ -7482,7 +7482,7 @@ fn mail_microsoft_settings_only_explains_unsupported_access(){
     for _ in 0..3{let _=h.ctx.run(Default::default(),|ctx|h.app.settings_ui(ctx,false));}
     let child=output.lock().unwrap().take().unwrap();
     let texts=child.shapes.iter().filter_map(|s|match &s.shape{egui::Shape::Text(t)=>Some(t.galley.text()),_=>None}).collect::<Vec<_>>();
-    assert!(texts.iter().any(|t|t.contains("OAuth")&&t.contains("暂不支持")),"应明确说明微软邮箱的支持状态");
+    assert!(texts.iter().any(|t|t.contains("OAuth")&&t.contains("doesn't support")),"应明确说明微软邮箱的支持状态");
     for absent in ["使用 Microsoft 登录","可留空，在浏览器选择账号","输入邮箱授权码","测试连接","保存并开始监控","应用 ID"]{
         assert!(!texts.iter().any(|t|t.contains(absent)),"暂不支持时不应出现误导入口：{absent}");
     }
@@ -8491,7 +8491,7 @@ fn mail_report_initial_fetch_unicode_message() {
 #[test]
 fn mail_report_save_and_failure_paths() {
     let _g=ENV_LOCK.lock().unwrap_or_else(|e|e.into_inner());
-    let mut h=H::new();h.app.open_mail_settings();h.ctx.set_embed_viewports(false);
+    let mut h=H::new();h.app.mail.form.provider=crate::mail::Provider::Qq;h.app.open_mail_settings();h.ctx.set_embed_viewports(false);
     fn frame(h:&mut H,events:Vec<egui::Event>){
         let output=std::sync::Arc::new(Mutex::new(None));let capture=output.clone();
         egui::Context::set_immediate_viewport_renderer(move|ctx,mut viewport|{

@@ -175,8 +175,7 @@ impl CountdownFormat {
             CountdownFormat::DayMinute => {
                 // 分钟向上取整，目标时间到达时才显示完成。
                 let minutes = (left + 59) / 60;
-                format!(
-                    "{}天 {:02}:{:02}",
+                crate::tr!("{}天 {:02}:{:02}", "{}d {:02}:{:02}";
                     minutes / 1440,
                     minutes / 60 % 24,
                     minutes % 60

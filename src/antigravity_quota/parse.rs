@@ -76,7 +76,7 @@ pub(super) fn usage(report: &Value) -> Result<Usage, String> {
             };
             let bucket_name = display_text(&bucket["name"]);
             let label = if let Some((pool, _)) = known {
-                format!("{pool} {}", period_label.or(bucket_name).unwrap_or(crate::tr!("额度", "Quota")))
+                format!("{pool} {}", period_label.or(bucket_name).unwrap_or("额度"))
             } else if let Some(group_name) = group_name {
                 let detail = bucket_name.or(period_label).unwrap_or(id);
                 if group_name == detail {

@@ -98,7 +98,7 @@ impl Picker {
                     *month = month.checked_add_months(Months::new(1)).unwrap_or(*month);
                 }
                 c.centered_text(116.5,49.5,&month.format(crate::tr!("%Y年%-m月", "%b %Y")).to_string(),11.0,W::Semibold,theme::WHITE,H::Center);
-                let week_labels=if crate::locale::is_english() {["Mon","Tue","Wed","Thu","Fri","Sat","Sun"]} else {[crate::tr!("一", "Mon"),"二","三","四","五","六","日"]};
+                let week_labels=if crate::locale::is_english() {["Mon","Tue","Wed","Thu","Fri","Sat","Sun"]} else {["一","二","三","四","五","六","日"]};
                 for (i,day) in week_labels.into_iter().enumerate() {
                     c.centered_text(65.5+47.0*i as f32,74.0,day,9.0,W::Regular,theme::GRAY,H::Center);
                 }

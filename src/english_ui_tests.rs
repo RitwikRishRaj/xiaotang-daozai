@@ -68,3 +68,24 @@ fn english_ui_draws_no_chinese() {
     crate::locale::set(crate::locale::Language::Chinese);
     assert!(found.is_empty(), "Chinese text in the English UI ({}):\n{}", found.len(), found.join("\n"));
 }
+
+#[test]
+fn english_task_repeat_week_starts_on_sunday_and_fits() {
+    let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut h = H::new();
+    crate::locale::set(crate::locale::Language::English);
+    h.app.todos.items.push(crate::model::TodoItem {text: "Pay rent".into(), ..Default::default()});
+    h.app.open_task_dialog(0);
+    h.app.task_dialog.as_mut().unwrap().picker.open = true;
+    h.hover(H::local(250.0, 65.0), 1.0);
+    let mut chips: Vec<(String, egui::Rect)> = h.shapes.iter().filter_map(|s| match &s.shape {
+        egui::Shape::Text(t) if ["S", "M", "T", "W", "Th", "F"].contains(&t.galley.text()) => Some((t.galley.text().to_string(), t.visual_bounding_rect())),
+        _ => None,
+    }).collect();
+    chips.sort_by(|a, b| a.1.left().total_cmp(&b.1.left()));
+    assert_eq!(chips.iter().map(|c| c.0.as_str()).collect::<Vec<_>>(), ["S", "M", "T", "W", "Th", "F", "S"]);
+    assert!(chips.windows(2).all(|w| w[0].1.right() < w[1].1.left()), "weekday labels overlap: {chips:?}");
+    h.click(chips[0].1.center());
+    assert_eq!(h.app.task_dialog.as_ref().unwrap().repeat, 1 << 6, "the first chip is Sunday");
+    crate::locale::set(crate::locale::Language::Chinese);
+}

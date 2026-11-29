@@ -10,8 +10,8 @@ mod login;
 pub enum LoginSource { Browser, Local, Cookie(String) }
 
 const ENDPOINT: &str = "https://www.doubao.com/alice/commerce/sale/subscription/quota/summary/";
-const LOGIN_ERROR: &str = "豆包登录已失效，请重新连接浏览器账号";
-const PARSE_ERROR: &str = "豆包额度接口已变化，暂时无法读取";
+const LOGIN_ERROR: &str = "Doubao sign-in expired. Reconnect your browser account.";
+const PARSE_ERROR: &str = "The Doubao quota API changed and can't be read right now.";
 const MAX_BODY: u64 = 1024 * 1024;
 const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36";
 
@@ -64,7 +64,7 @@ pub fn parse(value: &Value) -> Result<Snapshot, String> {
             for limit in group["window_limits"].as_array().into_iter().flatten() {
                 let Some(mut window) = window(limit) else { continue };
                 if section == "incentive_quota_section" {
-                    window.label = if window.seconds.is_some() { crate::tr!("活动 · {}", "Promo · {}"; window.label) } else { "活动额度".into() };
+                    window.label = if window.seconds.is_some() { format!("活动 · {}", window.label) } else { "活动额度".into() };
                 }
                 if let Some(name) = group["feature_group_name"].as_str().map(str::trim).filter(|name| !name.is_empty()) {
                     window.label = format!("{name} · {}", window.label);

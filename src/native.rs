@@ -257,7 +257,7 @@ fn glass_diagnostic(message: &str) {
     let path = crate::model::config_dir().join("glass-diagnostics.txt");
     if std::fs::metadata(&path).is_ok_and(|m| m.len() > 64 * 1024) { let _ = std::fs::write(&path, b""); }
     let transparency = {
-        match system_transparency() { Some(true) => "开", Some(false) => "关", None => crate::tr!("未知", "Unknown") }
+        match system_transparency() { Some(true) => "开", Some(false) => "关", None => "未知" }
     };
     if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
         let _ = writeln!(file, "{} · {} · 系统透明效果：{}", chrono::Local::now().format("%Y-%m-%d %H:%M:%S"), message, transparency);

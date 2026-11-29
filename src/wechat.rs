@@ -578,7 +578,7 @@ unsafe extern "system" fn subclass(hwnd: HWND, message: u32, wp: WPARAM, lp: LPA
                 let foreground=foreground_main_pid(state.source,&state.paths);
                 let ours=matches(target,&state.paths);
                 if ours {
-                    client_trace(state.source,format!("{} 目标 {}·进程 {}·{} 前台 {}·客户端主窗口进程 {foreground:?}",match wp.0{FLASH=>"闪动",4=>"激活",_=>crate::tr!("激活(rude)", "Activate (rude)")},describe(target),window_pid(target),state.source.name(),describe(GetForegroundWindow())));
+                    client_trace(state.source,format!("{} 目标 {}·进程 {}·{} 前台 {}·客户端主窗口进程 {foreground:?}",match wp.0{FLASH=>"闪动",4=>"激活",_=>"激活(rude)"},describe(target),window_pid(target),state.source.name(),describe(GetForegroundWindow())));
                 }
                 let office_flash=ours && wp.0==FLASH && state.source!=crate::messenger::Messenger::Wechat;
                 let office=if office_flash{crate::messenger::desktop::flash_account(state.source,target,&state.paths)}else{None};
@@ -650,7 +650,7 @@ impl Listener {
     pub fn new(ctx: eframe::egui::Context) -> Result<Self,String> {
         let result=Self::start(ctx,crate::messenger::Messenger::Wechat);
         // 每次启动监听都记一条：日志里没有这一行，就说明监听从未启动。
-        let elevated=if process_elevated(){"是"}else{crate::tr!("否", "No")};
+        let elevated=if process_elevated(){"是"}else{"否"};
         match &result {
             Ok(listener)=>trace(crate::tr!("监听已启动 · 岛仔管理员权限={elevated} · 微信安装路径：{}", "Listener started · Daozai running as administrator={elevated} · WeChat install path: {}";listener.state.borrow().paths.iter().filter(|p|!p.starts_with('*')).cloned().collect::<Vec<_>>().join("，"))),
             Err(error)=>trace(crate::tr!("监听启动失败：{error} · 岛仔管理员权限={elevated}", "Failed to start listener: {error} · Daozai running as administrator={elevated}";)),

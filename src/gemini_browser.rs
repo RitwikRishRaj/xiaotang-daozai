@@ -4,8 +4,8 @@ use serde_json::{json,Value};
 use std::{fs,io::ErrorKind,net::{Ipv4Addr,SocketAddr,TcpStream},sync::atomic::{AtomicBool,Ordering},time::{Duration,Instant}};
 use tungstenite::{client::client_with_config,handshake::HandshakeError,protocol::WebSocketConfig,Error,Message,WebSocket};
 
-const ERROR:&str="Chrome 授权未完成或连接已断开，请重新连接";
-const CANCEL:&str="已取消 Gemini 连接";
+const ERROR:&str="Chrome authorization didn't finish or the connection dropped. Reconnect.";
+const CANCEL:&str="Gemini connection cancelled";
 const MAX:usize=1024*1024;
 const EMAIL_SCRIPT:&str=r#"(()=>{if(location.origin!=='https://gemini.google.com'||!/^\/(?:u\/\d+\/)?usage\/?$/.test(location.pathname))return '';const a=document.querySelector('a[href^="https://accounts.google.com/SignOutOptions"][aria-label]')||document.querySelector('a[aria-label*="@"]');return(a?.getAttribute('aria-label')||'').match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i)?.[0]||''})()"#;
 

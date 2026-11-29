@@ -547,7 +547,7 @@ fn log_choice(adapters: &[(::windows::Win32::Graphics::Dxgi::DXGI_ADAPTER_DESC1,
     let mut line = format!("{} 性能页显卡：选中 #{chosen}", chrono::Local::now().format("%m-%d %H:%M:%S"));
     for (i, ((d, _), c)) in adapters.iter().zip(candidates).enumerate() {
         let name = String::from_utf16_lossy(&d.Description[..d.Description.iter().position(|&n| n == 0).unwrap_or(d.Description.len())]);
-        let mark = |v: bool| if v { "有" } else { crate::tr!("无", "None") };
+        let mark = |v: bool| if v { "有" } else { "无" };
         let _ = write!(line, " | #{i} {name} {:04X}:{:04X} 显存 {}MB 计数器{} 引擎{} 输出{}", d.VendorId, d.DeviceId, c.dedicated >> 20, mark(c.counters), mark(c.active), mark(c.outputs));
     }
     crate::resources::append_log(&crate::model::config_dir().join("diagnostics"), "performance-gpu", &line);

@@ -7,11 +7,11 @@ mod cli;
 mod parse;
 
 pub(crate) const INSTALL_URL: &str = "https://antigravity.google/docs/getting-started?tab=cli";
-pub(crate) const CLI_MISSING: &str = "请先安装 Antigravity CLI";
-pub(crate) const CLI_OLD: &str = "请更新 Antigravity CLI 后再连接";
-pub(crate) const CLI_UNTRUSTED: &str = "无法验证 Antigravity CLI 的 Google 签名，请从官网重新安装";
-pub(crate) const LOGIN_REQUIRED: &str = "请在 Antigravity CLI 中登录";
-pub(crate) const SLASH_DISABLED: &str = "请在 Antigravity CLI 启用斜杠命令后刷新";
+pub(crate) const CLI_MISSING: &str = "Install the Antigravity CLI first";
+pub(crate) const CLI_OLD: &str = "Update the Antigravity CLI, then connect again";
+pub(crate) const CLI_UNTRUSTED: &str = "Couldn't verify the Antigravity CLI's Google signature. Reinstall it from the official site.";
+pub(crate) const LOGIN_REQUIRED: &str = "Sign in to the Antigravity CLI";
+pub(crate) const SLASH_DISABLED: &str = "Enable slash commands in the Antigravity CLI, then refresh";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Mode {

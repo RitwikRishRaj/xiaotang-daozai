@@ -62,7 +62,7 @@ fn select_display_adapter(adapters:&[eframe::wgpu::Adapter],surface:Option<&efra
             discrete:kind==eframe::wgpu::DeviceType::DiscreteGpu,
         }
     }).collect();
-    let index=pick_adapter(&fits,prefer_high).ok_or_else(||"没有能显示到岛仔窗口的 DX12 显卡".to_string())?;
+    let index=pick_adapter(&fits,prefer_high).ok_or_else(||daozai::tr!("没有能显示到岛仔窗口的 DX12 显卡", "No DX12 graphics adapter can display the Daozai window").to_string())?;
     Ok(usable[index].clone())
 }
 
@@ -146,12 +146,12 @@ fn run_with_renderer(renderer:&str,options:eframe::NativeOptions,mut launch:impl
         if matches!(&options.wgpu_options.wgpu_setup,eframe::egui_wgpu::WgpuSetup::Existing(setup)
             if setup.adapter.get_info().backend!=eframe::wgpu::Backend::Vulkan)
         {
-            return Err(eframe::Error::AppCreation("强制 Vulkan 渲染要求使用 Vulkan 设备".into()));
+            return Err(eframe::Error::AppCreation(daozai::tr!("强制 Vulkan 渲染要求使用 Vulkan 设备", "Forced Vulkan rendering requires a Vulkan device").into()));
         }
         daozai::renderer::set_compat_active(true);
         return launch(compatible(options,eframe::wgpu::Backends::VULKAN)).map_err(|error|{
             daozai::renderer::set_compat_active(false);
-            eframe::Error::AppCreation(format!("强制 Vulkan 渲染启动失败：{error}").into())
+            eframe::Error::AppCreation(daozai::tr!("强制 Vulkan 渲染启动失败：{error}", "Forced Vulkan rendering failed to start: {error}";).into())
         });
     }
     let forced=renderer.eq_ignore_ascii_case("wgpu");
@@ -192,9 +192,7 @@ fn run_with(compat_first:bool,options:eframe::NativeOptions,mut launch:impl FnMu
             result=>return result,
         };
         daozai::renderer::set_compat_active(false);
-        return launch(opengl(options)).map_err(|fallback|eframe::Error::AppCreation(format!(
-            "兼容图形后端无法启动：{error}\nOpenGL 也无法启动：{fallback}\n请安装电脑厂商提供的显卡驱动后重试。"
-        ).into()));
+        return launch(opengl(options)).map_err(|fallback|eframe::Error::AppCreation(daozai::tr!("兼容图形后端无法启动：{error}\nOpenGL 也无法启动：{fallback}\n请安装电脑厂商提供的显卡驱动后重试。", "The compatible graphics backend couldn't start: {error}\nOpenGL couldn't start either: {fallback}\nInstall the graphics driver from your PC maker and try again.";).into()));
     }
     let options=opengl(options);
     let fallback_options=options.clone();
@@ -204,9 +202,7 @@ fn run_with(compat_first:bool,options:eframe::NativeOptions,mut launch:impl FnMu
         Err(error)=>return Err(error),
     };
     daozai::renderer::set_compat_active(true);
-    launch_compatible(fallback_options,&mut launch).map_err(|fallback|eframe::Error::AppCreation(format!(
-        "OpenGL 初始化失败：{error}\n兼容图形后端也无法启动：{fallback}\n请安装电脑厂商提供的显卡驱动后重试。"
-    ).into()))
+    launch_compatible(fallback_options,&mut launch).map_err(|fallback|eframe::Error::AppCreation(daozai::tr!("OpenGL 初始化失败：{error}\n兼容图形后端也无法启动：{fallback}\n请安装电脑厂商提供的显卡驱动后重试。", "OpenGL failed to initialize: {error}\nThe compatible graphics backend couldn't start either: {fallback}\nInstall the graphics driver from your PC maker and try again.";).into()))
 }
 
 #[cfg(test)]

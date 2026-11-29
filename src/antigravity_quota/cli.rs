@@ -42,9 +42,9 @@ use super::{Failure, Mode, CLI_MISSING, CLI_OLD, SLASH_DISABLED};
 const MAX_REPORT: u64 = 1024 * 1024;
 const MAX_DIAGNOSTICS: u64 = 64 * 1024;
 const UPDATE_KEY: &str = "AGY_CLI_DISABLE_AUTO_UPDATE";
-const START_ERROR: &str = "无法在后台启动 Antigravity CLI，请检查安装或系统策略";
-const TIMEOUT: &str = "Antigravity 额度查询超时";
-const SETTINGS_ERROR: &str = "无法核对 Antigravity CLI 的斜杠命令设置，请检查 CLI 设置";
+const START_ERROR: &str = "Couldn't start the Antigravity CLI in the background. Check the installation or system policy.";
+const TIMEOUT: &str = "Antigravity quota check timed out";
+const SETTINGS_ERROR: &str = "Couldn't verify the Antigravity CLI slash-command setting. Check the CLI settings.";
 
 pub(super) fn discover() -> Option<PathBuf> {
     let local = env::var_os("LOCALAPPDATA").map(PathBuf::from);

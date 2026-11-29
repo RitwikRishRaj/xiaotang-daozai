@@ -10,7 +10,7 @@ use std::{fs,io::Read,path::{Path,PathBuf},sync::{mpsc,Arc,atomic::{AtomicBool,O
 
 const BACKEND:&str="https://api2.cursor.sh";
 const CLIENT_ID:&str="KbZUR41cY7W6zRSdpSUJ7I7mLYBKOCmB";
-const LOGIN_ERROR:&str="Grok Bot 登录不可用，请使用浏览器重新连接";
+const LOGIN_ERROR:&str="Grok Bot sign-in is unavailable. Reconnect with the browser.";
 
 pub fn parse(v:&Value)->Result<Snapshot,String>{
     if v["usesPooledEnterpriseAllowance"].as_bool()==Some(true){return Err(crate::tr!("企业共享额度未提供个人百分比", "Shared enterprise quota has no personal percentage").into());}

@@ -28,7 +28,7 @@ pub(crate) mod antigravity;
 mod native_auth;
 
 pub struct Discovery {pub added:usize,pub notes:Vec<String>}
-pub(crate) const ZCODE_RECONNECT:&str="请用 GLM Coding Plan 套餐 Key 重新连接。ZCode 体验额度可在官方客户端查看。";
+pub(crate) const ZCODE_RECONNECT:&str="Reconnect with a GLM Coding Plan key. ZCode trial quota is shown in the official client.";
 impl Discovery {
     pub fn message(&self)->String{
         let mut text=if self.added>0{crate::tr!("新增 {} 个账号", "Added {} accounts";self.added)}else{crate::tr!("未发现新的本机账号", "No new local accounts found").into()};
@@ -359,7 +359,7 @@ pub(crate) fn display_label(label:&str)->Cow<'_,str>{
         "计费额度"=>"Billing quota",
         "总额度"=>"Total quota",
         _=>{
-            for (suffix,unit) in [(" 小时","h"),(crate::tr!(" 分钟", " min"),"m"),(" 天","d")] {
+            for (suffix,unit) in [(" 小时","h"),(" 分钟","m"),(" 天","d")] {
                 if let Some(stem)=title.strip_suffix(suffix) {
                     let number=stem.rsplit_once(' ').map_or(stem,|(_,n)|n);
                     if number.parse::<u64>().is_ok(){
@@ -458,7 +458,7 @@ pub fn parse(provider:Provider,v:&Value)->Result<Snapshot,String>{
     s.windows.sort_by_key(|w|w.seconds.unwrap_or(i64::MAX));Ok(s)
 }
 
-pub const KIMI_RELOGIN:&str="登录已失效，请在 Kimi Code 重新登录";
+pub const KIMI_RELOGIN:&str="Sign-in expired. Sign in again in Kimi Code.";
 struct Credential {token:String,account_id:Option<String>,identity:Option<String>,expires_at:Option<f64>,stamp:Option<std::time::SystemTime>}
 fn same_login(a:&Credential,b:&Credential)->bool{a.token==b.token||a.identity.as_ref().zip(b.identity.as_ref()).is_some_and(|(a,b)|a==b)}
 fn login_json(path:&Path)->Result<Value,String>{
@@ -655,7 +655,7 @@ fn fetch_subscription_at(agent:&ureq::Agent,account:&Account,url:&str)->Result<S
         let server=TcpListener::bind("127.0.0.1:0").unwrap();
         let url=format!("http://{}/usage",server.local_addr().unwrap());
         let (message,wait)=fetch_subscription_at(&agent,account,&url).unwrap_err();
-        assert!(message.contains("Kimi Code") && message.contains("重新登录"));
+        assert!(message.contains("Kimi Code") && message.contains("Sign in again"));
         assert_eq!(wait,0);
         server.set_nonblocking(true).unwrap();
         assert_eq!(server.accept().unwrap_err().kind(),std::io::ErrorKind::WouldBlock,"过期凭据不应发出请求");

@@ -129,7 +129,7 @@ pub fn parse_new_api(v:&Value)->Result<Snapshot,String> {
     let used=nonnegative(d,"total_used")?;
     let (remaining,limit)=if unlimited {(None,None)}else{(Some(required(d,"total_available")?),Some(nonnegative(d,"total_granted")?))};
     let windows=match (remaining,limit) { (Some(r),Some(l))=>window("令牌额度",l,r,None,None).into_iter().collect(),_=>vec![] };
-    let mut amounts=vec![amount("令牌额度",crate::tr!("站点配额", "site quota"),remaining,limit,Some(used),unlimited,Scope::Key)];
+    let mut amounts=vec![amount("令牌额度","站点配额",remaining,limit,Some(used),unlimited,Scope::Key)];
     if d["user_quota"].is_object() {
         let u=&d["user_quota"];
         if !u["unit"].is_null()&&u["unit"]!="quota"{return Err(crate::tr!("站点账户额度单位与令牌额度不一致", "The site account's quota unit doesn't match the token quota").into());}
@@ -156,7 +156,7 @@ pub fn parse_new_api_user(v:&Value,status:&Value)->Result<Snapshot,String>{
         (rate>0.0&&factor.is_finite()&&factor>0.0&&(remaining*factor).is_finite()&&(used*factor).is_finite()).then_some((factor,unit))
     })();
     let (factor,unit)=conversion.unwrap_or((1.0,crate::tr!("站点配额", "site quota")));
-    Ok(snapshot(Kind::NewApi,vec![amount(if conversion.is_some(){"账户余额"}else{crate::tr!("账户额度", "Account quota")},unit,Some(remaining*factor),None,Some(used*factor),false,Scope::Account)],None,vec![]))
+    Ok(snapshot(Kind::NewApi,vec![amount(if conversion.is_some(){"账户余额"}else{"账户额度"},unit,Some(remaining*factor),None,Some(used*factor),false,Scope::Account)],None,vec![]))
 }
 
 pub fn parse_one_api(subscription:&Value,usage:&Value)->Result<Snapshot,String> {
@@ -171,7 +171,7 @@ pub fn parse_one_api(subscription:&Value,usage:&Value)->Result<Snapshot,String> 
     let ambiguous=limit==100_000_000.0;
     let remaining=if ambiguous {None}else{Some(limit-used)};
     let windows=remaining.and_then(|r|window("计费额度",limit,r,None,None)).into_iter().collect();
-    Ok(snapshot(Kind::OneApi,vec![amount("计费额度",crate::tr!("站点单位", "site units"),remaining,if ambiguous{None}else{Some(limit)},Some(used),false,Scope::Unknown)],expiry(&subscription["access_until"]),windows))
+    Ok(snapshot(Kind::OneApi,vec![amount("计费额度","站点单位",remaining,if ambiguous{None}else{Some(limit)},Some(used),false,Scope::Unknown)],expiry(&subscription["access_until"]),windows))
 }
 
 pub fn parse_sub2api(v:&Value)->Result<Snapshot,String> {
@@ -199,7 +199,7 @@ pub fn parse_sub2api(v:&Value)->Result<Snapshot,String> {
                 let mut seen=std::collections::HashSet::new();
                 for row in rows {
                     if !row["unit"].is_null()&&row["unit"]!="USD"{return Err(crate::tr!("站点返回了未知的额度单位", "The site returned an unknown quota unit").into());}
-                    let (label,seconds)=match row["window"].as_str(){Some("5h")=>("5 小时",18000),Some("1d")=>(crate::tr!("每日", "Daily"),86400),Some("7d")=>("每周",604800),_=>return Err(crate::tr!("站点返回了未知的限额周期", "The site returned an unknown limit period").into())};
+                    let (label,seconds)=match row["window"].as_str(){Some("5h")=>("5 小时",18000),Some("1d")=>("每日",86400),Some("7d")=>("每周",604800),_=>return Err("站点返回了未知的限额周期".into())};
                     if !seen.insert(seconds){return Err(crate::tr!("站点返回了重复的限额周期", "The site returned a duplicate limit period").into());}
                     let limit=nonnegative(row,"limit")?;let used=nonnegative(row,"used")?;let remaining=required(row,"remaining")?;
                     // Official rate_limits fields are USD spending limits, not request counts.
@@ -212,7 +212,7 @@ pub fn parse_sub2api(v:&Value)->Result<Snapshot,String> {
             if v["unit"]!="USD" {return Err(crate::tr!("站点返回了未知的额度单位", "The site returned an unknown quota unit").into());}
             if v["subscription"].is_object() {
                 let sub=&v["subscription"];
-                for (prefix,label,seconds) in [("daily",crate::tr!("每日", "Daily"),86400),("weekly","每周",604800),("monthly","每月",2592000)] {
+                for (prefix,label,seconds) in [("daily","每日",86400),("weekly","每周",604800),("monthly","每月",2592000)] {
                     let field=format!("{prefix}_limit_usd");
                     // Null / absent is not an exhausted window, and does not prove unlimited.
                     if sub[&field].is_null(){continue;}

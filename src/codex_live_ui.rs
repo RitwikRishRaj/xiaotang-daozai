@@ -35,11 +35,11 @@ impl Panel {
             return;
         };
         let label = if self.opened {
-            "返回任务".into()
+            crate::tr!("返回任务", "Back to tasks").into()
         } else if pending == 0 {
-            "待处理".into()
+            crate::tr!("待处理", "Pending").into()
         } else {
-            format!("待处理 {pending}")
+            crate::tr!("待处理 {pending}", "Pending {pending}";)
         };
         let button = control
             .hit(289.0, 5.0, 58.0, 24.0, "codex-live-heading")
@@ -106,10 +106,10 @@ impl Panel {
         ui.add_enabled_ui(c.live, |ui| {
             if current.is_empty() {
                 let status = match client.status() {
-                    ConnectionStatus::Disabled => "共享连接未开启",
-                    ConnectionStatus::Connecting => "正在连接 Codex",
-                    ConnectionStatus::Connected => "暂无待处理请求",
-                    ConnectionStatus::Unavailable => "共享连接不可用",
+                    ConnectionStatus::Disabled => crate::tr!("共享连接未开启", "Shared connection is off"),
+                    ConnectionStatus::Connecting => crate::tr!("正在连接 Codex", "Connecting to Codex"),
+                    ConnectionStatus::Connected => crate::tr!("暂无待处理请求", "No pending requests"),
+                    ConnectionStatus::Unavailable => crate::tr!("共享连接不可用", "Shared connection unavailable"),
                 };
                 ui.label(title(status));
                 return;
@@ -131,7 +131,7 @@ impl Panel {
                         self.select(Some(current[index + 1].id));
                     }
                     if ui
-                        .add_enabled(index != 0, egui::Button::new("上一条"))
+                        .add_enabled(index != 0, egui::Button::new(crate::tr!("上一条", "Previous")))
                         .clicked()
                     {
                         self.select(Some(current[index - 1].id));
@@ -149,7 +149,7 @@ impl Panel {
                         .small()
                         .color(theme::GRAY),
                 );
-                if ui.small_button("回到会话").clicked() {
+                if ui.small_button(crate::tr!("回到会话", "Back to session")).clicked() {
                     let _ = crate::sdk_spike::codex_tasks::open_thread(&request.thread_id);
                 }
             });
@@ -185,7 +185,7 @@ impl Panel {
                     return;
                 }
                 if request.submitting {
-                    ui.label("等待 Codex 确认");
+                    ui.label(crate::tr!("等待 Codex 确认", "Waiting for Codex"));
                     return;
                 }
                 reply = match &request.kind {
@@ -197,7 +197,7 @@ impl Panel {
                     RequestKind::Questions(questions) => {
                         let answers = self.collect(questions);
                         if ui
-                            .add_enabled(answers.is_some(), egui::Button::new("发送答案"))
+                            .add_enabled(answers.is_some(), egui::Button::new(crate::tr!("发送答案", "Send answer")))
                             .clicked()
                         {
                             answers.map(Reply::Answers)
@@ -262,7 +262,7 @@ impl Panel {
             if question.free_form
                 && !question.options.is_empty()
                 && ui
-                    .selectable_label(self.other.contains(&question.id), "自填答案")
+                    .selectable_label(self.other.contains(&question.id), crate::tr!("自填答案", "Custom answer"))
                     .clicked()
                 && self.other.insert(question.id.clone())
             {
@@ -272,7 +272,7 @@ impl Panel {
                 let edit = ui.add(
                     egui::TextEdit::multiline(answer)
                         .id(Id::new(("codex-live-answer", request, &question.id)))
-                        .hint_text("输入答案")
+                        .hint_text(crate::tr!("输入答案", "Type an answer"))
                         .desired_rows(2)
                         .desired_width(f32::INFINITY)
                         .char_limit(1024),
@@ -296,8 +296,8 @@ fn request_scope(request: &PendingRequest) -> String {
     };
     let thread = short(&request.thread_id);
     match request.turn_id.as_deref() {
-        Some(turn) => format!("会话 {thread} · 轮次 {}", short(turn)),
-        None => format!("会话 {thread}"),
+        Some(turn) => crate::tr!("会话 {thread} · 轮次 {}", "Session {thread} · Turn {}"; short(turn)),
+        None => crate::tr!("会话 {thread}", "Session {thread}";),
     }
 }
 
@@ -308,15 +308,15 @@ fn title(text: &str) -> RichText {
 }
 
 fn approval_buttons(ui: &mut Ui, can_approve: bool, can_deny: bool) -> Option<Reply> {
-    if can_deny && ui.button("拒绝").clicked() {
+    if can_deny && ui.button(crate::tr!("拒绝", "Deny")).clicked() {
         return Some(Reply::Deny);
     }
-    if can_approve && ui.button("同意本次").clicked() {
+    if can_approve && ui.button(crate::tr!("同意本次", "Allow once")).clicked() {
         return Some(Reply::Approve);
     }
     if !can_approve {
         ui.label(
-            RichText::new("请回原会话核对后同意")
+            RichText::new(crate::tr!("请回原会话核对后同意", "Review in the original session before allowing"))
                 .small()
                 .color(theme::GRAY),
         );

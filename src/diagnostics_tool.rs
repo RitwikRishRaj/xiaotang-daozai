@@ -271,8 +271,7 @@ mod archive {
         let bytes = zip.finish()?.into_inner();
 
         fs::create_dir_all(output_dir)?;
-        let output = output_dir.join(format!(
-            "岛仔诊断-{}-{}.zip",
+        let output = output_dir.join(crate::tr!("岛仔诊断-{}-{}.zip", "Daozai-Diagnostics-{}-{}.zip";
             time.format("%Y%m%d-%H%M%S-%9f"),
             std::process::id()
         ));
@@ -294,8 +293,7 @@ mod archive {
     }
 
     fn reveal(path: &Path) {
-        let message = format!(
-            "诊断包已保存到：\n{}\n\n诊断包包含岛仔日志和系统状态。音乐日志可能包含歌名和歌手，请自行决定是否分享。\n\n点击确定后查看诊断包。",
+        let message = crate::tr!("诊断包已保存到：\n{}\n\n诊断包包含岛仔日志和系统状态。音乐日志可能包含歌名和歌手，请自行决定是否分享。\n\n点击确定后查看诊断包。", "Diagnostics package saved to:\n{}\n\nIt contains Daozai logs and system status. Music logs may include song titles and artists, so decide whether to share it.\n\nClick OK to view the package.";
             path.display()
         );
         let message_wide = wide(OsStr::new(&message));
@@ -304,7 +302,7 @@ mod archive {
             MessageBoxW(
                 None,
                 PCWSTR(message_wide.as_ptr()),
-                w!("岛仔诊断"),
+                w!("Daozai Diagnostics"),
                 MB_OK | MB_ICONINFORMATION,
             );
             let initialized = CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok();

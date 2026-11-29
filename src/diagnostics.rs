@@ -7,8 +7,7 @@ fn write_report(directory: &Path, title: &str, details: &str) -> std::io::Result
     let path = directory.join("last-error.log");
     let timestamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs();
-    std::fs::write(&path, format!(
-        "岛仔 {}\n系统：{} / {}\n时间（Unix 秒）：{timestamp}\n{title}\n{details}\n",
+    std::fs::write(&path, daozai::tr!("岛仔 {}\n系统：{} / {}\n时间（Unix 秒）：{timestamp}\n{title}\n{details}\n", "Daozai {}\nSystem: {} / {}\nTime (Unix seconds): {timestamp}\n{title}\n{details}\n";
         env!("CARGO_PKG_VERSION"), std::env::consts::OS, std::env::consts::ARCH,
     ))?;
     Ok(path)
@@ -38,8 +37,7 @@ pub fn report(title: &str, details: &str) {
 pub fn startup(stage:&str) {
     let directory=daozai::model::config_dir().join("diagnostics");
     if std::fs::create_dir_all(&directory).is_ok() {
-        let _=std::fs::write(directory.join("last-startup.log"),format!(
-            "岛仔 {}\n进程：{}\n启动阶段：{stage}\n",env!("CARGO_PKG_VERSION"),std::process::id()));
+        let _=std::fs::write(directory.join("last-startup.log"),daozai::tr!("岛仔 {}\n进程：{}\n启动阶段：{stage}\n", "Daozai {}\nProcess: {}\nStartup stage: {stage}\n";env!("CARGO_PKG_VERSION"),std::process::id()));
     }
 }
 
@@ -210,7 +208,7 @@ pub fn install() {
         let mut details = daozai::tr!("代码位置：{location}\n调用栈：\n{}", "Code location: {location}\nBacktrace:\n{}"; std::backtrace::Backtrace::force_capture());
         // DX12 内存耗尽：下次启动改用 Vulkan，避免重启后再涨一次。
         if wgpu_out_of_memory(info) && daozai::renderer::request_backend_fallback("图形内存耗尽") {
-            details.push_str("\n判断：Direct3D 12 内存耗尽，下次启动改用 Vulkan。\n");
+            details.push_str(daozai::tr!("\n判断：Direct3D 12 内存耗尽，下次启动改用 Vulkan。\n", "\nDiagnosis: Direct3D 12 ran out of memory; Vulkan will be used on the next launch.\n"));
         }
         // 主线程出错会让整个岛仔退出：记下原因后直接自动重启，不弹窗打断。后台线程出错不影响主界面，仍按原样提示。
         if std::thread::current().name() == Some("main") && relaunch_after_failure(daozai::tr!("程序异常", "Program error")) {

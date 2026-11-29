@@ -227,7 +227,7 @@ fn detail_lookup_runs_in_background_retries_then_stops(){
         }
     }
     wait(&mut cache);cache.get_with(7,|_|panic!("三次失败后这首歌不再请求"));
-    let found=(NowPlaying{title:crate::tr!("新歌", "New song").into(),song_id:Some(8),playback_type:MediaKind::Music,..Default::default()},String::new());
+    let found=(NowPlaying{title:"新歌".into(),song_id:Some(8),playback_type:MediaKind::Music,..Default::default()},String::new());
     let value=found.clone();cache.get_with(8,move|_|Some(value));wait(&mut cache);
     assert_eq!(cache.get_with(8,|_|panic!("已有结果不再请求")).unwrap().0.title,"新歌","换歌后重新查询");
     let wrong=(NowPlaying{title:crate::tr!("别的歌", "Another song").into(),song_id:Some(10),..Default::default()},String::new());

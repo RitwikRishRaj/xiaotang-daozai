@@ -70,7 +70,7 @@ fn glm_error(v:&Value,http:Option<u16>)->(String,u64){
         Some(429|1302)=>(crate::tr!("GLM 额度查询过于频繁，请稍后重试", "GLM quota checks too frequent; try again later"),180),
         Some(1305)=>(crate::tr!("GLM 服务当前繁忙，请稍后重试", "GLM service is busy; try again later"),180),
         Some(1308|1310|1316..=1321)=>(crate::tr!("GLM 当前套餐额度已用尽，请在控制台查看恢复时间", "GLM plan quota used up; see the reset time in the console"),180),
-        _ if ["不存在coding plan","不存在 coding plan","no coding plan","coding plan not found","未开通coding plan","套餐不存在"].iter().any(|s|reason.contains(s))=>(crate::tr!("GLM 未查询到有效的 Coding Plan，请确认套餐已开通并使用套餐 Key", "No valid GLM Coding Plan found; make sure the plan is active and use the plan key"),60),
+        _ if ["不存在coding plan","不存在 coding plan","no coding plan","coding plan not found","未开通coding plan","套餐不存在"].iter().any(|s|reason.contains(s))=>("GLM 未查询到有效的 Coding Plan，请确认套餐已开通并使用套餐 Key",60),
         _ if reason.contains("token expired")||reason.contains("invalid api key")=>(crate::tr!("GLM 密钥无效或已过期，请重新获取套餐 Key 并核对所选地区", "GLM key invalid or expired; get a new plan key and check the selected region"),0),
         _=>return match http{
             Some(401)=>(crate::tr!("GLM 密钥认证失败，请核对 Key、有效期及所选地区", "GLM key authentication failed; check the key, its validity and the selected region").into(),0),

@@ -5,9 +5,9 @@ use std::{collections::BTreeMap, fs, net::{Ipv4Addr, SocketAddr, TcpStream}, os:
     path::{Path, PathBuf}, process::{Child, Command, Stdio}, sync::atomic::{AtomicBool, Ordering}, time::{Duration, Instant}};
 use tungstenite::{client::client_with_config, protocol::WebSocketConfig, Message};
 
-const LOCAL_ERROR: &str = "无法读取本机豆包当前登录，请使用浏览器登录；无需安装扩展";
-const BROWSER_ERROR: &str = "无法连接豆包登录窗口，请关闭该窗口后重试";
-const CANCELLED: &str = "已取消豆包连接";
+const LOCAL_ERROR: &str = "Couldn't read the local Doubao sign-in. Sign in with the browser instead; no extension needed.";
+const BROWSER_ERROR: &str = "Couldn't connect to the Doubao sign-in window. Close it and try again.";
+const CANCELLED: &str = "Doubao connection cancelled";
 
 fn check_cancel(cancel: &AtomicBool) -> Result<(), String> {
     if cancel.load(Ordering::Acquire) { Err(CANCELLED.into()) } else { Ok(()) }

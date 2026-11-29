@@ -1143,11 +1143,18 @@ impl App {
     /// 七个星期按钮（一…日），点一下切换；全不选即一次性待办。
     fn task_repeat_chips(&mut self,c:&Card,x:f32,y:f32,w:f32,h:f32,step:f32){
         let repeat=self.task_dialog.as_ref().map(|d|d.repeat).unwrap_or(0);
-        for (day,name) in crate::model::weekday_names().iter().enumerate() {
+        let english=crate::locale::is_english();
+        // English starts the week on Sunday with one- or two-letter labels; the repeat mask stays Monday-first.
+        let order:[usize;7]=if english{[6,0,1,2,3,4,5]}else{[0,1,2,3,4,5,6]};
+        for (slot,&day) in order.iter().enumerate() {
+            let name=crate::model::weekday_names()[day];
+            let label=if english{["M","T","W","Th","F","S","S"][day]}else{name};
             let on=repeat&(1<<day)!=0;
-            let cx=x+day as f32*step;
-            let (r,b)=crate::paint::capsule(c,cx,y,w,h,&format!("task-repeat-{day}"),if on{Color32::from_rgb(39,94,150)}else{theme::BTN},theme::BTN_HOVER);
-            b.centered_text(cx+w/2.0,y+h/2.0,name,if h<18.0{9.5}else{10.5},W::Semibold,if on{theme::WHITE}else{theme::GRAY},H::Center);
+            let sunday=english&&day==6;
+            let fill=match (on,sunday) {(true,true)=>Color32::from_rgb(160,58,64),(true,false)=>Color32::from_rgb(39,94,150),(false,true)=>Color32::from_rgb(82,44,48),(false,false)=>theme::BTN};
+            let cx=x+slot as f32*step;
+            let (r,b)=crate::paint::capsule(c,cx,y,w,h,&format!("task-repeat-{day}"),fill,theme::BTN_HOVER);
+            b.centered_text(cx+w/2.0,y+h/2.0,label,if h<18.0{9.5}else{10.5},W::Semibold,if on{theme::WHITE}else{theme::GRAY},H::Center);
             if r.on_hover_text(crate::tr!("每周{name}", "Every {name}";)).clicked(){
                 if let Some(d)=self.task_dialog.as_mut(){d.repeat^=1<<day;d.error.clear();}
             }
@@ -1167,8 +1174,7 @@ impl App {
         d.picker.repeat_note=Some(if d.repeat!=0{crate::tr!("{} · 到点提醒", "{} · Alert at start";crate::model::repeat_label(d.repeat))}else{String::new()});
         let action=d.picker.draw(c,&d.text,has_reminder);
         let focus=std::mem::take(&mut d.picker.focus);
-        let (chip_width,chip_step)=if crate::locale::is_english(){(24.0,26.5)}else{(17.0,19.5)};
-        self.task_repeat_chips(c,41.0,84.0,chip_width,16.0,chip_step);
+        self.task_repeat_chips(c,41.0,84.0,17.0,16.0,19.5);
         let Some(d)=self.task_dialog.as_mut() else{return};
         if focus{self.pending.push(Cmd::Focus);}
         match action{

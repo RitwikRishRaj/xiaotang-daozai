@@ -386,7 +386,7 @@ impl App {
                     if !reason.is_empty() { ui.label(reason); }
                     if !cwd.is_empty() { ui.label(cwd); }
                     if operation.is_empty() {
-                        ui.label("回客户端查看完整操作");
+                        ui.label(crate::tr!("回客户端查看完整操作", "Open the app to see the full action"));
                     } else {
                         ui.add(egui::Label::new(operation).wrap());
                     }
@@ -415,7 +415,7 @@ impl App {
                             }
                         }
                         let edit = ui.add(egui::TextEdit::singleline(&mut answer.custom).id_salt((&notice.source, &notice.id, &q.id))
-                            .hint_text("自填答案").char_limit(1000));
+                            .hint_text(crate::tr!("自填答案", "Custom answer")).char_limit(1000));
                         if edit.clicked() || edit.gained_focus() { cmds.push(Cmd::Focus); }
                         if edit.changed() && !q.multiple && !answer.custom.trim().is_empty() {
                             answer.selected.clear();
@@ -425,18 +425,18 @@ impl App {
             });
         });
         if notice_ui.submitted {
-            c.centered_text(22.0, 181.0, "等待接入端接收", size::SMALL, W::Regular, theme::GRAY, H::Left);
+            c.centered_text(22.0, 181.0, crate::tr!("等待接入端接收", "Waiting for the app"), size::SMALL, W::Regular, theme::GRAY, H::Left);
             return;
         }
-        let decision = if button(c, 20.0, 164.0, 90.0, "交回客户端", "plugin-notice-return") {
+        let decision = if button(c, 20.0, 164.0, 90.0, crate::tr!("交回客户端", "Back to app"), "plugin-notice-return") {
             Some(Decision::ReturnToClient)
         } else {
             match offer {
                 Interaction::Approval { .. } => {
-                    if button(c, 222.0, 164.0, 76.0, "拒绝", "plugin-notice-deny") {
+                    if button(c, 222.0, 164.0, 76.0, crate::tr!("拒绝", "Deny"), "plugin-notice-deny") {
                         Some(Decision::Deny)
                     } else if offer.accepts(&Decision::AllowOnce)
-                        && button(c, 305.0, 164.0, 90.0, "同意本次", "plugin-notice-allow") {
+                        && button(c, 305.0, 164.0, 90.0, crate::tr!("同意本次", "Allow once"), "plugin-notice-allow") {
                         Some(Decision::AllowOnce)
                     } else {
                         None
@@ -444,7 +444,7 @@ impl App {
                 }
                 Interaction::Question { .. } => {
                     let decision = Decision::Answer { answers: notice_ui.answers.clone() };
-                    (offer.accepts(&decision) && button(c, 305.0, 164.0, 90.0, "发送答案", "plugin-notice-answer")).then_some(decision)
+                    (offer.accepts(&decision) && button(c, 305.0, 164.0, 90.0, crate::tr!("发送答案", "Send answer"), "plugin-notice-answer")).then_some(decision)
                 }
             }
         };
@@ -452,7 +452,7 @@ impl App {
             let (source, id) = (notice.source.clone(), notice.id.clone());
             self.plugin_notice_ui.submitted = self.submit_plugin_notice_decision(&source, &id, decision);
             if !self.plugin_notice_ui.submitted {
-                self.messenger_unavailable("请求已失效，请回到会话");
+                self.messenger_unavailable(crate::tr!("请求已失效，请回到会话", "This request expired. Return to the session."));
             }
         }
     }

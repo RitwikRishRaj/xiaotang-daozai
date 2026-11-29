@@ -249,7 +249,7 @@ fn read_manifest(reader: impl Read) -> Result<(ComponentVersion, Package), &'sta
         sha256: String,
     }
 
-    const INVALID: &str = "电量组件发布信息无效";
+    const INVALID: &str = "Battery component release info is invalid";
     let mut bytes = Vec::new();
     reader
         .take(MANIFEST_LIMIT + 1)
@@ -328,7 +328,7 @@ fn request_component(
     resource: Resource,
     cancel: &AtomicBool,
 ) -> Result<ureq::Response, String> {
-    const REDIRECT_ERROR: &str = "电量组件下载地址发生非预期跳转";
+    const REDIRECT_ERROR: &str = "Battery component download was unexpectedly redirected";
     let manifest = matches!(resource, Resource::Manifest);
     let network_error = if manifest {
         crate::tr!("无法获取电量组件，请检查网络后重试", "Couldn't get the battery component. Check your network and try again")
@@ -462,7 +462,7 @@ fn test_component(cancel: &AtomicBool) -> Result<Option<PathBuf>, String> {
     };
     // 测试版直接使用独立的验收组件，正式组件缓存继续供正式版使用。
     updates::transfer(&mut file, &mut io::sink(), &package, cancel, |_| {})
-        .map_err(|_| "本地验收组件校验失败".to_owned())?;
+        .map_err(|_| crate::tr!("本地验收组件校验失败", "Local test component failed verification").to_owned())?;
     Ok(Some(path))
 }
 
@@ -724,11 +724,11 @@ mod tests {
             (404, "", "暂未发布"),
             (500, "", "无法获取"),
             (204, "", "无法获取"),
-            (302, "", "跳转"),
+            (302, "", "redirected"),
             (
                 302,
                 "Location: https://untrusted.example/private\r\n",
-                "跳转",
+                "redirected",
             ),
         ] {
             let expected = feed.to_string();

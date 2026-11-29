@@ -20,7 +20,7 @@ pub fn parse(value:&Value)->Result<Snapshot,String>{
     if !remaining.is_finite(){return Err(crate::tr!("积分余额超出范围", "Credit balance is out of range").into());}
     if let Some(groups)=data["CreditGroups"].as_array(){
         packages.clear();for group in groups{
-            let label=match group["Kind"].as_str(){Some("plan_base")=>crate::tr!("套餐", "Base plan"),Some("plan_bonus")=>crate::tr!("加赠", "Bonus"),Some("addon")=>crate::tr!("加量包", "Add-on"),Some("benefit")=>crate::tr!("赠送", "Bonus"),_=>continue};
+            let label=match group["Kind"].as_str(){Some("plan_base")=>"套餐",Some("plan_bonus")=>"加赠",Some("addon")=>"加量包",Some("benefit")=>"赠送",_=>continue};
             if let Some(amount)=group["CycleRemainCapacity"].as_f64().or_else(||group["CycleRemainCapacity"].as_str().and_then(|s|s.parse::<f64>().ok())).filter(|n|n.is_finite()&&*n>0.0){packages.push((label.into(),amount));}
         }
     }else{packages.clear();}

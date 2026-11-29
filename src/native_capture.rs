@@ -58,7 +58,7 @@ fn apply_system(target: Target, enabled: bool) -> Result<(), String> {
         if unsafe { GetWindowDisplayAffinity(target.hwnd, &mut observed) }.is_ok()
             && observed != WDA_NONE.0
         {
-            return Err(format!("{}仍被系统标记为不参与录制", target.name));
+            return Err(crate::tr!("{}仍被系统标记为不参与录制", "{} is still excluded from screen recording by Windows"; target.name));
         }
     }
     Ok(())
@@ -155,7 +155,7 @@ impl Exclusion {
         if !desired {
             self.active = false;
             self.error = clear(targets.into_iter().flatten(), apply)
-                .map(|error| format!("{error}。请从托盘退出并重新启动岛仔。"));
+                .map(|error| crate::tr!("{error}。请从托盘退出并重新启动岛仔。", "{error}. Quit from the tray and restart Daozai.";));
             self.clear_pending = self.error.is_some();
             return;
         }
@@ -238,7 +238,7 @@ impl Exclusion {
         let rollback_error = clear(targets, apply);
         self.clear_pending = rollback_error.is_some();
         self.error = Some(match rollback_error {
-            Some(rollback_error) => format!("{error}。{rollback_error}。请从托盘退出并重新启动岛仔。"),
+            Some(rollback_error) => crate::tr!("{error}。{rollback_error}。请从托盘退出并重新启动岛仔。", "{error}. {rollback_error}. Quit from the tray and restart Daozai.";),
             None => error,
         });
     }
