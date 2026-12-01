@@ -433,6 +433,7 @@ impl LocalPlugins {
         id: &str,
         backdrop: plugin_status_ui::StatusBackdrop,
         privacy_blocked: bool,
+        interaction_interval: std::time::Duration,
     ) -> InteractionResponse {
         let Some((_, status, health)) = self.status_page(id) else {
             return InteractionResponse::default();
@@ -449,6 +450,7 @@ impl LocalPlugins {
             let ctx = card.ui.ctx();
             let options = LiveOptions {
                 now: chrono::Utc::now(),
+                interaction_interval,
                 revision,
                 allow_action: enabled,
                 interactive: card.live,
