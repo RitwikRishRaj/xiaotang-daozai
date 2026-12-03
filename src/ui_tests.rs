@@ -3403,6 +3403,67 @@ fn wheel_overflowing_todos_stay_at_both_edges(){
 }
 
 #[test]
+fn clipboard_top_actions_through_shelf_tab() {
+    let _guard = ENV_LOCK.lock().unwrap_or_else(|err| err.into_inner());
+    let mut h = H::new();
+    for index in 0..6 {
+        h.app.clipboard.lock().push(&format!("clipfixture-{index}"), "09:00");
+    }
+    h.app.show_page(crate::app::SHELF_PAGE);
+    h.hover(H::local(210.0, 70.0), 1.0);
+    h.click_text(crate::tr!("剪贴板", "Clipboard"));
+    assert_eq!(h.app.shelf_tab, 1);
+
+    let visible_rows = |h: &H| {
+        h.shapes.iter().filter_map(|shape| match &shape.shape {
+            egui::Shape::Text(text) if text.galley.text().starts_with("clipfixture-") => {
+                Some(text.galley.text().to_owned())
+            }
+            _ => None,
+        }).collect::<Vec<_>>()
+    };
+    let click_row_control = |h: &mut H, action, text| {
+        // 滚动或重排后，先让上一帧和当前帧的命中区域同步。
+        h.frame(vec![]);
+        let id = egui::Id::new(("card", true, (action, egui::Id::new(text))));
+        let point = h.ctx.read_response(id).expect("对应记录应有行内按钮").rect.center();
+        h.click(point);
+        h.frame(vec![]);
+    };
+
+    h.hover(H::local(240.0, 55.0), 0.35);
+    h.wheel(-40.0);
+    assert_eq!(h.app.clip_first, 1);
+    assert_eq!(visible_rows(&h), ["clipfixture-4", "clipfixture-3", "clipfixture-2", "clipfixture-1"]);
+
+    click_row_control(&mut h, "clip-top", "clipfixture-4");
+    assert_eq!(h.app.clip_first, 0);
+    assert_eq!(visible_rows(&h), ["clipfixture-4", "clipfixture-5", "clipfixture-3", "clipfixture-2"]);
+    click_row_control(&mut h, "clip-top", "clipfixture-5");
+    assert_eq!(&visible_rows(&h)[..2], ["clipfixture-5", "clipfixture-4"]);
+
+    h.app.clipboard.record("clipfixture-4");
+    h.frame(vec![]);
+    assert_eq!(&visible_rows(&h)[..2], ["clipfixture-5", "clipfixture-4"]);
+    click_row_control(&mut h, "clip-top", "clipfixture-5");
+    assert_eq!(visible_rows(&h), ["clipfixture-4", "clipfixture-5", "clipfixture-3", "clipfixture-2"]);
+
+    click_row_control(&mut h, "clip", "clipfixture-5");
+    assert!(h.cmds.contains(&crate::app::Cmd::Copy("clipfixture-5".into())));
+    assert_eq!(&visible_rows(&h)[..2], ["clipfixture-4", "clipfixture-5"]);
+
+    click_row_control(&mut h, "clip-pin", "clipfixture-4");
+    click_row_control(&mut h, "clip-top", "clipfixture-3");
+    h.click_text(crate::tr!("清空", "Clear"));
+    h.frame(vec![]);
+    h.click_text(crate::tr!("确认", "Confirm"));
+    h.frame(vec![]);
+    assert_eq!(visible_rows(&h), ["clipfixture-4"]);
+    click_row_control(&mut h, "clip-delete", "clipfixture-4");
+    assert!(visible_rows(&h).is_empty());
+}
+
+#[test]
 fn wheel_clipboard_stays_at_both_edges() {
     let _g=ENV_LOCK.lock().unwrap_or_else(|e|e.into_inner());
     let mut h=H::new();
