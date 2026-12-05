@@ -515,6 +515,7 @@ pub(crate) struct Pomo {
     pub phase: Phase,
     pub remaining: f32,
     pub running: bool,
+    pub(crate) completion_pending: bool,
     #[cfg(feature="sdk-js")]
     configured_minutes: u32,
 }
@@ -522,6 +523,7 @@ pub(crate) struct Pomo {
 impl Pomo {
     pub(crate) fn reset_remaining(&mut self, seconds: f32) {
         self.remaining=seconds;
+        self.completion_pending=false;
         #[cfg(feature="sdk-js")]
         {self.configured_minutes=(seconds/60.0).round() as u32;}
     }
@@ -1206,7 +1208,7 @@ impl App {
             sit_start: 0.0,
             sit_t: Spring::new(1.0, 400.0, 0.8),
             pomo: Pomo {
-                phase: Phase::Focus, remaining: focus_seconds, running: false,
+                phase: Phase::Focus, remaining: focus_seconds, running: false, completion_pending: false,
                 #[cfg(feature="sdk-js")]
                 configured_minutes: (focus_seconds/60.0).round() as u32,
             }, settings_editing:false,
@@ -1948,7 +1950,10 @@ impl App {
         if page==SHELF_PAGE {self.clipboard.set_enabled(self.clipboard_active());}
         if !visible {
             match page {
-                FOCUS_PAGE=>self.pomo.running=false,
+                FOCUS_PAGE=>{
+                    self.pomo.running=false;
+                    self.pomo.completion_pending=false;
+                },
                 MAIL_PAGE=>self.close_mail_module(),
                 CALENDAR_PAGE=>{
                     self.calendar.view.loading=false;
@@ -3209,8 +3214,11 @@ impl App {
     fn unread_slot(&self,height:f32)->f32 {
         if self.unread_count()>=3 {(height-4.0)/3.0} else {UNREAD_SLOT}
     }
+    fn focus_completion_visible(&self)->bool {
+        self.open && self.pomo.completion_pending && self.settings.notifications && !self.fullscreen_hidden
+    }
     fn unread_count(&self)->usize {
-        let count=self.pending_messengers.len()+self.health_badges().len();
+        let count=self.pending_messengers.len()+self.health_badges().len()+usize::from(self.focus_completion_visible());
         #[cfg(windows)]
         let count=count+self.plugin_notice_ui.item_count();
         count
@@ -3291,6 +3299,7 @@ impl App {
         if scale<0.02 || self.open && (self.calendar.draft.is_some() || self.task_dialog.is_some()){return None;}
         let side_column=self.side() && self.notice.is_none();
         let length=self.unread_stack_len(!side_column);
+        if length==0.0{return None;}
         let (width,height)=if side_column {(32.0,length)}else{(length,BAR_H)};
         let (width,height)=(width*scale,height*scale);
         let (x,y)=if side_column {
@@ -3317,9 +3326,27 @@ impl App {
         let c=c.faded(self.messenger_appear());
         let inner=c.clipped(0.0,2.0,UNREAD_W,height-4.0);
         let x=UNREAD_W/2.0;
+        let focus=usize::from(self.focus_completion_visible());
+        if focus!=0 {
+            let cy=2.0+slot*0.5-self.messenger_scroll;
+            paint::stopwatch(&inner,x,cy,14.0,0.0,theme::WHITE);
+            inner.circle(x+10.0,cy-9.0,2.6,Color32::from_rgb(255,59,48));
+            let label=if self.pomo.phase==Phase::Rest {
+                crate::tr!("专注时间到 · 点击确认", "Focus finished · Click to acknowledge")
+            }else{crate::tr!("休息时间到 · 点击确认", "Break finished · Click to acknowledge")};
+            let button=crate::quota_ui::bar_tooltip(inner.hit(0.0,cy-slot/2.0,UNREAD_W,slot,"focus-completion"),label.into());
+            if button.clicked(){
+                self.pomo.completion_pending=false;
+                let is_focus=|alert:&Alert|alert.source==crate::extras::AlertSource::Internal && alert.page==FOCUS_PAGE;
+                self.alerts.retain(|alert|!is_focus(alert));
+                if self.notice.as_ref().is_some_and(is_focus) {
+                    self.notice=None;
+                }
+            }
+        }
         for i in 0..self.pending_messengers.len() {
             let u=self.pending_messengers[i];
-            let cy=2.0+slot*(i as f32+0.5)-self.messenger_scroll;
+            let cy=2.0+slot*((i+focus) as f32+0.5)-self.messenger_scroll;
             if cy< -slot || cy>height+slot {continue;}
             let scale=u.source.adapter().icon_scale;
             crate::extras::messenger_icon(&inner.scaled(x,cy,scale),x,cy,u.source);
@@ -3335,7 +3362,7 @@ impl App {
             if button.clicked(){cmds.push(Cmd::ViewMessenger(u));}
         }
         let health=self.health_badges();
-        let health_offset=self.pending_messengers.len();
+        let health_offset=focus+self.pending_messengers.len();
         #[cfg(windows)]
         self.draw_plugin_notice_capsule(&inner, health_offset+health.len(), slot, height, self.messenger_scroll, UNREAD_W, cmds);
         for (i,kind) in health.into_iter().enumerate() {
@@ -4638,6 +4665,7 @@ impl App {
                 self.pomo.phase = next;
                 self.pomo.reset_remaining(self.phase_secs(next));
                 self.pomo.running = false;
+                self.pomo.completion_pending=self.settings.notifications;
                 let reminder = match next {
                     Phase::Focus => crate::tr!("该专注时间了", "Time to focus"),
                     Phase::Rest => crate::tr!("该休息了", "Time for a break"),

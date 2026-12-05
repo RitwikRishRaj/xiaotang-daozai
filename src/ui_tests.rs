@@ -11726,6 +11726,28 @@ fn raised(h:&H,title:&str)->bool{
 }
 
 #[test]
+fn expanded_focus_completion_stays_visible_until_acknowledged() {
+    let _guard=ENV_LOCK.lock().unwrap_or_else(|err|err.into_inner());
+    let mut h=H::new();
+    h.app.settings.notifications=true;
+    h.app.settings.system_notify=false;
+    h.hover(H::local(209.0,15.0),0.8);
+    h.app.pomo.running=true;
+    h.app.pomo.remaining=0.01;
+    h.frame(vec![]);
+    let id=egui::Id::new(("card",true,"focus-completion"));
+    assert!(h.ctx.read_response(id).is_some(),"展开时应显示专注结束入口");
+    h.t+=10.0;
+    h.frame(vec![]);
+    assert!(h.app.notice.is_none(),"收起态的横幅应已过期");
+    let point=h.ctx.read_response(id).expect("确认前应保留提醒").rect.center();
+    h.click(point);
+    assert!(!h.app.pomo.completion_pending);
+    assert!(h.app.open);
+    assert_eq!(h.app.page,crate::app::MUSIC_PAGE);
+}
+
+#[test]
 fn closed_modules_stop_their_reminders_and_timers(){
     use crate::app::{FOCUS_PAGE,TODO_PAGE,WATER_PAGE};
     let _g=ENV_LOCK.lock().unwrap_or_else(|e|e.into_inner());
