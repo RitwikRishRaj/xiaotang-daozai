@@ -11748,6 +11748,21 @@ fn expanded_focus_completion_stays_visible_until_acknowledged() {
 }
 
 #[test]
+fn focus_completion_starting_next_phase_also_acknowledges_reminder() {
+    let _guard=ENV_LOCK.lock().unwrap_or_else(|err|err.into_inner());
+    let mut h=H::new();
+    h.app.settings.notifications=true;
+    h.app.settings.system_notify=false;
+    h.app.pomo.running=true;
+    h.app.pomo.remaining=0.01;
+    for _ in 0..55 {h.frame(vec![]);}
+    assert!(h.app.pomo.completion_pending);
+    h.click_text("开始");
+    assert!(h.app.pomo.running);
+    assert!(!h.app.pomo.completion_pending);
+}
+
+#[test]
 fn closed_modules_stop_their_reminders_and_timers(){
     use crate::app::{FOCUS_PAGE,TODO_PAGE,WATER_PAGE};
     let _g=ENV_LOCK.lock().unwrap_or_else(|e|e.into_inner());
