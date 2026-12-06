@@ -3556,12 +3556,18 @@ fn page_turn_fades_old_content_in_place_and_slides_new_content_without_rebound()
     let _g=ENV_LOCK.lock().unwrap_or_else(|e|e.into_inner());
     let mut h=H::new();
     h.app.settings.pet=false;
-    let labels=["暂无音乐","专注时间"];
+    let labels=["暂无音乐","专注时间","喝一口"];
     let body_text=|h:&H,page:usize| h.shapes.iter().find_map(|shape|match &shape.shape {
         egui::Shape::Text(text) if text.galley.text()==labels[page] && text.fallback_color.a()>2
             =>Some((text.pos.x,text.fallback_color.a())),
         _=>None,
     });
+    let assert_body_opacity = |h: &H| {
+        let total: u16 = (0..labels.len())
+            .map(|page| body_text(h, page).map_or(0, |(_, alpha)| u16::from(alpha)))
+            .sum();
+        assert!(total >= 250, "切页时正文不透明度不应骤降，合计为 {total}");
+    };
     h.hover(H::local(210.0,18.0),1.2);
 
     for (wheel,target,direction) in [(false,1,1.0),(false,0,-1.0),(true,1,1.0),(true,0,-1.0)] {
@@ -3578,6 +3584,7 @@ fn page_turn_fades_old_content_in_place_and_slides_new_content_without_rebound()
         let mut saw_fade=false;
         let mut incoming=Vec::new();
         for _ in 0..40 {
+            assert_body_opacity(&h);
             if let Some((x,alpha))=body_text(&h,previous) {
                 assert!((x-old_x).abs()<0.05,"旧页正文应在原位淡出：{old_x} → {x}");
                 saw_fade|=alpha<old_alpha;
@@ -3601,11 +3608,17 @@ fn page_turn_fades_old_content_in_place_and_slides_new_content_without_rebound()
     for _ in 0..4 {h.frame(vec![]);}
     assert_eq!(h.app.page(),1);
     let (sliding_x,_)=body_text(&h,1).expect("反向前应已出现专注正文");
+    let (return_x,return_alpha)=body_text(&h,0).expect("反向前音乐页应仍在淡出");
     h.wheel(40.0);
     assert_eq!(h.app.page(),0);
+    let (resumed_x,resumed_alpha)=body_text(&h,0).expect("掉头时应接续仍可见的音乐页");
+    // 滚轮输入在下一帧处理，允许淡出曲线推进一帧。
+    assert!((resumed_x-return_x).abs()<1.0 && resumed_alpha.abs_diff(return_alpha)<=33,
+        "掉头应接续原位置和亮度：{return_x}/{return_alpha} → {resumed_x}/{resumed_alpha}");
     let (fading_x,_)=body_text(&h,1).expect("反向后应保留专注正文淡出");
     assert!((fading_x-sliding_x).abs()<5.0,"淡出位置应接续上一个滑入帧");
     for _ in 0..12 {
+        assert_body_opacity(&h);
         if let Some((x,_))=body_text(&h,1) {
             assert!((x-fading_x).abs()<0.05,"中途反向后旧正文应停在当前位置");
         }
@@ -3614,6 +3627,20 @@ fn page_turn_fades_old_content_in_place_and_slides_new_content_without_rebound()
         h.frame(vec![]);
     }
     assert!(body_text(&h,1).is_none(),"中途反向也应完成旧页淡出");
+
+    // 连续滚过三页时，保留仍较亮的一页，最后抵达目标页。
+    h.app.set_page_visible(crate::app::WATER_PAGE, true);
+    h.hover(H::local(210.0,18.0),0.4);
+    h.wheel(-40.0);
+    for _ in 0..4 { h.frame(vec![]); }
+    h.wheel(-40.0);
+    assert_eq!(h.app.page(), crate::app::WATER_PAGE);
+    assert!(body_text(&h,0).is_some() && body_text(&h,1).is_none());
+    for _ in 0..24 {
+        assert_body_opacity(&h);
+        h.frame(vec![]);
+    }
+    assert_eq!(body_text(&h,2).map(|(_,alpha)|alpha),Some(255));
 }
 
 #[test]
@@ -11859,6 +11886,40 @@ fn wide_resident_island_stays_inside_the_window_region_while_morphing() {
         assert!(h.region.width()>=island,"第 {f} 帧窗口区域 {} 窄于岛宽 {island}，两侧会被系统切掉",h.region.width());
     }
     assert!(widest>PW+20.0);
+}
+
+#[test]
+fn wide_resident_island_keeps_its_width_between_open_pages() {
+    use crate::app::{BLUETOOTH_PAGE, PERFORMANCE_PAGE};
+    use crate::performance::{BarStyle, Metric};
+
+    let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut h = H::new();
+    h.ctx.set_pixels_per_point(2.0);
+    h.app.set_page_visible(BLUETOOTH_PAGE, true);
+    h.app.set_page_visible(PERFORMANCE_PAGE, true);
+    h.app.settings.performance_bar = BarStyle::Custom;
+    h.app.settings.performance_temperature = true;
+    h.app.settings.performance_metrics = Metric::ALL.iter()
+        .fold(0, |bits, metric| bits | metric.bit());
+    for _ in 0..30 { h.frame(vec![]); }
+    assert!(h.app.resident.target.width > PW + 20.0);
+    h.app.go(BLUETOOTH_PAGE, 1.0);
+    h.hover(H::local(210.0, 18.0), 1.2);
+    let height = h.app.expanded_height();
+    let width = h.app.current_width();
+    assert!((width - PW).abs() < 1.0);
+
+    for (page, direction) in [(PERFORMANCE_PAGE, 1.0), (BLUETOOTH_PAGE, -1.0)] {
+        h.app.go(page, direction);
+        assert_eq!(h.app.page(), page);
+        assert_eq!(h.app.expanded_height() > height, page == PERFORMANCE_PAGE);
+        for _ in 0..30 {
+            h.frame(vec![]);
+            let current = h.app.current_width();
+            assert!((current - width).abs() < 1.0, "展开状态切页：{width} → {current}");
+        }
+    }
 }
 
 #[test]

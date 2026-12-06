@@ -895,9 +895,10 @@ pub struct App {
     #[cfg(feature="sdk-js")]
     plugin_canvas_frame: Option<(usize, crate::plugin_status_ui::InteractionResponse)>,
     page_from_offset: f32,
-    page_from_elapsed: f32,
+    page_from_opacity: f32,
+    page_from_title_opacity: f32,
     page_scroll_area: Option<Rect>,
-    page_dir: f32,
+    page_to_offset: f32,
     page_t0: f64,
     dots: [Spring; 11],
     wheel_delta: f32,
@@ -1164,9 +1165,10 @@ impl App {
             #[cfg(feature="sdk-js")]
             plugin_canvas_frame: None,
             page_from_offset: 0.0,
-            page_from_elapsed: PAGE_TURN_DURATION,
+            page_from_opacity: 0.0,
+            page_from_title_opacity: 0.0,
             page_scroll_area: None,
-            page_dir: 1.0,
+            page_to_offset: 0.0,
             page_t0: -10.0,
             dots: std::array::from_fn(|i| Spring::new(if i == initial_page { 16.0 } else { 4.0 }, 380.0, 0.86)),
             wheel_delta: 0.0,
@@ -2130,14 +2132,23 @@ impl App {
         }
         self.music_volume_open=false;
         self.subpage=None;
-        // 连点时，尚在滑入的页面从当前的位置和透明度开始淡出。
         let elapsed = self.page_e();
-        self.page_from_offset = self.page_slide_offset(elapsed);
-        self.page_from_elapsed = elapsed;
-        self.page_from = self.page;
+        let outgoing = self.page_outgoing_opacity(elapsed);
+        let returning = outgoing > 0.5 && page == self.page_from;
+        let next_offset = if returning { self.page_from_offset } else { dir * PAGE_SLIDE };
+        // 连续切页时保留较亮的一页淡出。若切回它，让它从原位置接回正文。
+        if outgoing > 0.5 && !returning {
+            self.page_from_opacity = outgoing;
+            self.page_from_title_opacity = self.page_outgoing_title_opacity(elapsed);
+        } else {
+            self.page_from_offset = self.page_slide_offset(elapsed);
+            self.page_from_opacity = 1.0 - outgoing;
+            self.page_from_title_opacity = Self::page_header_alpha(elapsed);
+            self.page_from = self.page;
+        }
         self.page = page;
         if page==CALENDAR_PAGE {self.request_calendar_month(false);}
-        self.page_dir = dir;
+        self.page_to_offset = next_offset;
         self.page_t0 = self.t;
         self.dots_target();
         self.cancel_edit();
@@ -2148,11 +2159,16 @@ impl App {
     }
 
     fn page_slide_offset(&self, elapsed: f32) -> f32 {
-        self.page_dir * PAGE_SLIDE * (1.0 - smoothstep(0.0, PAGE_TURN_DURATION, elapsed))
+        self.page_to_offset * (1.0 - smoothstep(0.0, PAGE_TURN_DURATION, elapsed))
     }
 
-    fn page_slide_alpha(elapsed: f32) -> f32 {
-        smoothstep(0.03, 0.28, elapsed)
+    fn page_outgoing_opacity(&self, elapsed: f32) -> f32 {
+        if self.page_from == self.page || !self.module_on(self.page_from) { return 0.0; }
+        self.page_from_opacity * (1.0 - smoothstep(0.0, 0.20, elapsed))
+    }
+
+    fn page_outgoing_title_opacity(&self, elapsed: f32) -> f32 {
+        self.page_from_title_opacity * (1.0 - smoothstep(0.0, 0.10, elapsed))
     }
 
     fn page_header_alpha(elapsed: f32) -> f32 {
@@ -3919,7 +3935,9 @@ impl App {
             if self.open || self.h.pos > start + 0.5 {
                 let k = ((self.h.pos - start) / (full - start).max(1.0)).clamp(0.0, 1.0);
                 let ease = 1.0 - (1.0 - k) * (1.0 - k);
-                self.w.pos = lerp(from, PW, ease);
+                let width = lerp(from, PW, ease);
+                // 展开时切到更高的页面，不能把已经收窄的宽度重新拉向常驻条。
+                self.w.pos = if self.open { width.min(prev_w.max(PW)) } else { width };
                 self.w.vel = 0.0;
                 self.w.target = if self.open {PW} else {bw};
             }
@@ -4248,12 +4266,12 @@ impl App {
         let e = self.page_e();
         let in_tx = e < PAGE_TURN_DURATION && self.page_from != self.page;
         if in_tx {
-            // 旧页停在当前位置淡出，新页朝目标单向滑入。
-            let old_a = Self::page_slide_alpha(self.page_from_elapsed) * (1.0 - smoothstep(0.0, 0.16, e));
-            let new_a = Self::page_slide_alpha(e);
-            if old_a > 0.0 && self.module_on(self.page_from) {
+            // 两页共用一条淡入淡出曲线，避免正文同时过暗。
+            let old_a = self.page_outgoing_opacity(e);
+            let new_a = 1.0 - old_a;
+            if old_a > 0.0 {
                 let oc = c.faded(old_a).ghost();
-                let old_header=c.faded(Self::page_header_alpha(self.page_from_elapsed)*(1.0-smoothstep(0.0,0.10,e))).ghost();
+                let old_header=c.faded(self.page_outgoing_title_opacity(e)).ghost();
                 self.page_title(self.page_from, &old_header);
                 self.render_page(self.page_from, &oc.shifted(self.page_from_offset, 0.0), &old_header, env, &mut Vec::new());
             }
