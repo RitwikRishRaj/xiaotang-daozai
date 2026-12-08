@@ -102,8 +102,7 @@ fn small_memory_blocks(descriptor:eframe::wgpu::DeviceDescriptor<'static>)->efra
     eframe::wgpu::DeviceDescriptor{memory_hints:eframe::wgpu::MemoryHints::MemoryUsage,required_limits,..descriptor}
 }
 
-/// 兼容渲染优先用 Direct3D 12（Windows 原生、睡眠唤醒与换屏处理最稳）；
-/// 设备不支持时再退到 Vulkan。两者都不经过显卡的 OpenGL 驱动。
+/// 兼容渲染优先使用 Direct3D 12，普通启动失败后交给外层尝试 OpenGL。
 fn launch_compatible(options:eframe::NativeOptions,launch:&mut impl FnMut(eframe::NativeOptions)->eframe::Result<()>)->eframe::Result<()> {
     launch_compatible_with(daozai::renderer::compat_prefers_vulkan(),options,launch)
 }
@@ -274,7 +273,6 @@ mod tests {
         }).unwrap();
         assert_eq!(attempts,[
             (eframe::Renderer::Wgpu,true),
-            (eframe::Renderer::Wgpu,false),
             (eframe::Renderer::Glow,false),
         ]);
     }

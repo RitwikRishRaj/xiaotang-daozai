@@ -52,7 +52,7 @@ fn appearance_skin_plugin_preserves_the_builtin_skin_shape_and_dock() {
 
 #[cfg(all(windows, feature = "sdk-material"))]
 #[test]
-fn material_foreground_and_shadow_return_to_the_base_skin_when_disabled() {
+fn material_waiting_for_capture_uses_base_skin_and_resumes_glass_when_ready() {
     use crate::{material::Appearance, model::{IslandShape, Skin}};
     let _guard = ENV_LOCK.lock().unwrap_or_else(|err| err.into_inner());
     let mut h = H::new();
@@ -64,11 +64,11 @@ fn material_foreground_and_shadow_return_to_the_base_skin_when_disabled() {
 
     let canvas = Rect::from_min_size(Pos2::ZERO, Vec2::new(WIN_W, WIN_H));
     let color = egui::Color32::from_rgba_unmultiplied(248, 248, 250, 225);
-    let mut draw = |material_active, shadow| {
+    let mut draw = |material_active, ready, shadow| {
         h.t += 1.0 / 60.0;
         let env = Env {
             t: h.t, material_active,
-            material_appearance: Appearance { shadow: Some(shadow), glass_foreground: true, light: true, ..Default::default() },
+            material_appearance: Appearance { shadow: Some(shadow), glass_foreground: true, light: true, ready, ..Default::default() },
             ..Default::default()
         };
         h.ctx.run(egui::RawInput { screen_rect: Some(canvas), time: Some(h.t), ..Default::default() }, |ctx| {
@@ -84,11 +84,14 @@ fn material_foreground_and_shadow_return_to_the_base_skin_when_disabled() {
             _ => None,
         }).collect::<Vec<_>>()
     };
-    let without_shadow = stats(&draw(true, 0.0));
-    let with_shadow = stats(&draw(true, 1.0));
-    let disabled = stats(&draw(false, 0.0));
+    let without_shadow = stats(&draw(true, true, 0.0));
+    let waiting = stats(&draw(true, false, 0.0));
+    let with_shadow = stats(&draw(true, true, 1.0));
+    let disabled = stats(&draw(false, true, 0.0));
     assert!(without_shadow.contains(&color));
     assert!(with_shadow.len() > without_shadow.len());
+    assert!(with_shadow.contains(&color));
+    assert_eq!(waiting, disabled);
     assert!(!disabled.contains(&color));
     assert!(disabled.contains(&egui::Color32::BLACK));
     assert!(disabled.len() > without_shadow.len());
@@ -1495,6 +1498,7 @@ struct H {
     system_idle: Option<f64>,
     screen_locked: bool,
     fullscreen: bool,
+    fullscreen_game: bool,
     browser_at_top: Option<bool>,
     file_drop_zone:Option<Rect>,
     hovered_files:Vec<egui::HoveredFile>,
@@ -1515,7 +1519,7 @@ impl H {
         std::env::set_var("DAOZAI_DATA_DIR", &dir);
         let ctx = egui::Context::default();
         let app = App::new(&ctx, Options { fetch_lyrics: false, pet_idle: 1e9 });
-        Self { ctx, app, t: 0.0, cursor: None,cmds:vec![],region:Rect::NOTHING,hit:Rect::NOTHING,top_bar_notice:None,animating:false,interactive_transition:false,shapes:Vec::new(), bt:Vec::new(),receivers:Vec::new(),media:Default::default(),power:(None,false),network:None,system_idle:None,screen_locked:false,fullscreen:false,browser_at_top:None,file_drop_zone:None,hovered_files:vec![],dropped_files:vec![] }
+        Self { ctx, app, t: 0.0, cursor: None,cmds:vec![],region:Rect::NOTHING,hit:Rect::NOTHING,top_bar_notice:None,animating:false,interactive_transition:false,shapes:Vec::new(), bt:Vec::new(),receivers:Vec::new(),media:Default::default(),power:(None,false),network:None,system_idle:None,screen_locked:false,fullscreen:false,fullscreen_game:false,browser_at_top:None,file_drop_zone:None,hovered_files:vec![],dropped_files:vec![] }
     }
     fn frame(&mut self, events: Vec<egui::Event>) {
         self.frame_at_refresh(events, 60.0);
@@ -1532,6 +1536,8 @@ impl H {
             focused: true,
             ..Default::default()
         };
+        let monitor = crate::display_layout::Bounds { left: 0, top: 0, right: 1920, bottom: 1080 };
+        let activity = crate::display_layout::Fullscreen { monitor, game: self.fullscreen_game };
         let env = Env {
             t: self.t,
             interaction_interval: std::time::Duration::from_secs_f64(1.0 / hz),
@@ -1548,7 +1554,7 @@ impl H {
             network:self.network,
             idle_seconds:self.system_idle,
             screen_locked:self.screen_locked,
-            fullscreen_hidden:self.fullscreen && self.app.settings.hide_fullscreen,
+            fullscreen_hidden:self.fullscreen && activity.hides_island(&self.app.settings, Some(monitor), false),
             browser_at_top:self.browser_at_top,
             ..Default::default()
         };
@@ -2996,6 +3002,49 @@ fn music_lyrics_respect_the_switch_and_do_not_show_stale_or_unsynced_lines() {
     assert!(h.app.island_lyric().is_none(),"换歌后不能显示上一首的歌词");
     h.app.set_lyrics("Another track","Artist",120.0,crate::lyrics::from_plain("没有时间戳的歌词"));h.frame(vec![]);
     assert!(h.app.island_lyric().is_none(),"不能将纯文本歌词伪装成当前句");
+}
+
+#[test]
+fn fullscreen_preferences_round_trip_independently() {
+    let _g = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _h = H::new();
+    let path = crate::model::config_dir().join("settings.txt");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    for hide in [false, true] {
+        std::fs::write(&path, format!("hide_fullscreen={}\n", hide as u8)).unwrap();
+        let mut settings = crate::model::Settings::load();
+        assert_eq!(settings.hide_fullscreen, hide);
+        assert!(settings.fullscreen_game_guard);
+        for guard in [false, true] {
+            settings.fullscreen_game_guard = guard;
+            settings.save();
+            let saved = crate::model::Settings::load();
+            assert_eq!((saved.hide_fullscreen, saved.fullscreen_game_guard), (hide, guard));
+        }
+    }
+}
+
+#[test]
+fn fullscreen_hover_stays_closed_until_the_pointer_reenters() {
+    let _g = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut h = H::new();
+    h.app.settings.hide_fullscreen = false;
+    h.fullscreen = true;
+    let island = Pos2::new(WIN_W / 2.0, 12.0);
+    h.hover(island, 0.8);
+    assert!(h.app.open, "只开游戏防误触时，全屏视频仍可展开岛仔");
+    h.fullscreen_game = true;
+    h.frame(vec![]);
+    assert!(!h.app.open, "进入全屏应立即收起已展开的岛仔");
+    h.hover(island, 0.8);
+    h.click(island);
+    assert!(!h.app.open, "鼠标停在隐藏的岛上不能触发展开");
+    h.fullscreen = false;
+    h.hover(island, 0.8);
+    assert!(!h.app.open, "切出时不能沿用游戏里的悬停");
+    h.hover(Pos2::new(WIN_W - 1.0, PH + 30.0), 0.1);
+    h.hover(island, 0.8);
+    assert!(h.app.open, "重新移入后应能照常展开");
 }
 
 #[test]
@@ -8488,7 +8537,7 @@ fn general_settings_controls_fit_when_resizing_to_minimum_width() {
             *capture.lock().unwrap()=Some(ctx.run(input,|ctx|(viewport.viewport_ui_cb)(ctx)));
         });
         // 皮肤与大小在「外观」，位置微调在「位置」。
-        for (tab,labels) in [(crate::extras::SETTINGS_TAB_APPEARANCE,vec!["经典","奶油","毛玻璃·浅","毛玻璃·深","悬浮云","恢复默认"]),(crate::extras::SETTINGS_TAB_POSITION,vec!["恢复居中"])] {
+        for (tab,labels) in [(0,vec!["全屏时隐藏","游戏全屏防误触"]),(crate::extras::SETTINGS_TAB_APPEARANCE,vec!["经典","奶油","毛玻璃·浅","毛玻璃·深","悬浮云","恢复默认"]),(crate::extras::SETTINGS_TAB_POSITION,vec!["恢复居中"])] {
         h.app.settings_tab=tab;
         for _ in 0..3 {let _=h.ctx.run(Default::default(),|ctx|h.app.settings_ui(ctx,false));}
         let frame=output.lock().unwrap().take().unwrap();
@@ -11459,6 +11508,16 @@ fn quota_acceptance_relay_key_only_response_shows_balance_unavailable(){
 }
 
 #[test]
+fn compatible_billing_card_shows_the_reported_remaining_percentage(){
+    use crate::quota::{Account,Provider,relay};
+    let _guard=ENV_LOCK.lock().unwrap_or_else(|e|e.into_inner());let mut h=H::new();
+    let data=relay::parse_one_api(&serde_json::json!({"object":"billing_subscription","hard_limit_usd":100}),&serde_json::json!({"object":"list","total_usage":7900})).unwrap();
+    h.app.quota.config.accounts=vec![Account{id:"计费".into(),provider:Provider::OneApi,alias:"兼容站点".into(),source:"fixture".into(),slot:None,enabled:true,pinned:true}];
+    h.app.quota.config.selected="计费".into();h.app.quota.rows.insert("计费".into(),Ok(data));h.app.show_page(6);h.hover(H::local(230.0,65.0),1.0);
+    assert!(h.shapes.iter().any(|s|matches!(&s.shape,egui::Shape::Text(t) if t.galley.text()=="21%")));
+}
+
+#[test]
 fn quota_acceptance_new_api_user_balance_is_visible(){
     use crate::quota::{Provider,Account,relay};
     let _guard=ENV_LOCK.lock().unwrap_or_else(|e|e.into_inner());let mut h=H::new();
@@ -11890,7 +11949,7 @@ fn wide_resident_island_stays_inside_the_window_region_while_morphing() {
     h.app.set_page_visible(crate::app::PERFORMANCE_PAGE,true);
     h.app.settings.performance_bar=BarStyle::Custom;
     h.app.settings.performance_temperature=true;
-    h.app.settings.performance_metrics=Metric::ALL.iter().fold(0,|bits,m|bits|m.bit());
+    h.app.settings.performance_metrics=Metric::ALL.iter().filter(|m| m.bit() & crate::performance::Metric::POWER_MASK == 0).fold(0,|bits,m|bits|m.bit());
     for _ in 0..30 {h.frame(vec![]);}
     assert!(h.app.resident.target.width>PW+20.0,"常驻条要比展开面板宽：{}",h.app.resident.target.width);
     let mut widest=0.0_f32;
@@ -11917,6 +11976,7 @@ fn wide_resident_island_keeps_its_width_between_open_pages() {
     h.app.settings.performance_bar = BarStyle::Custom;
     h.app.settings.performance_temperature = true;
     h.app.settings.performance_metrics = Metric::ALL.iter()
+        .filter(|metric| metric.bit() & Metric::POWER_MASK == 0)
         .fold(0, |bits, metric| bits | metric.bit());
     for _ in 0..30 { h.frame(vec![]); }
     assert!(h.app.resident.target.width > PW + 20.0);
@@ -11939,6 +11999,26 @@ fn wide_resident_island_keeps_its_width_between_open_pages() {
 }
 
 #[test]
+fn mouse_passthrough_enabled_keeps_hover_expansion_and_automatic_avoidance() {
+    let _guard = ENV_LOCK.lock().unwrap_or_else(|error| error.into_inner());
+    let mut h = H::new();
+    let center = Pos2::new(WIN_W / 2.0, 12.0);
+    assert!(h.app.active_mouse_passthrough_key().is_none());
+    h.app.mouse_passthrough_enabled = true;
+    assert_eq!(h.app.active_mouse_passthrough_key().map(|key| key.name()), Some("Alt"));
+
+    h.hover(center, 1.0);
+    assert!(h.app.progress() > 0.95, "启用鼠标穿透时，普通悬停仍能展开");
+    h.app.settings.browser_minimal = true;
+    h.browser_at_top = Some(true);
+    h.cursor = None;
+    for _ in 0..90 { h.frame(vec![]); }
+    assert!(h.app.effective_minimal());
+    h.hover(Pos2::new(center.x, 2.0), 0.6);
+    assert!(h.app.progress() > 0.95, "自动避让后仍可用悬停展开");
+}
+
+#[test]
 fn long_island_hover_keeps_open_at_the_original_edge() {
     use crate::{app::PERFORMANCE_PAGE, model::Dock, performance::{BarStyle, Metric}};
     let _guard=ENV_LOCK.lock().unwrap_or_else(|e|e.into_inner());
@@ -11948,7 +12028,7 @@ fn long_island_hover_keeps_open_at_the_original_edge() {
         h.app.set_page_visible(PERFORMANCE_PAGE,true);
         h.app.settings.performance_bar=BarStyle::Custom;
         h.app.settings.performance_temperature=true;
-        h.app.settings.performance_metrics=Metric::ALL.iter().fold(0,|bits,m|bits|m.bit());
+        h.app.settings.performance_metrics=Metric::ALL.iter().filter(|m| m.bit() & crate::performance::Metric::POWER_MASK == 0).fold(0,|bits,m|bits|m.bit());
         let frame=|h:&mut H,cursor| {
             if dock.is_side() { side_frame(h,cursor).hit }
             else { h.cursor=cursor; h.frame(vec![]); h.hit }
@@ -12081,7 +12161,7 @@ fn performance_gallery() {
     h.app.performance.view=Some(View::Overview);
     shoot_feature(&mut h,&mut raster,&dir,"overview-hover",40,Some(H::local(80.,90.)),&today);
     h.app.performance.view=None;
-    let all_metrics=Metric::ALL.iter().fold(0,|bits,m|bits|m.bit());
+    let all_metrics=Metric::ALL.iter().filter(|m| m.bit() & crate::performance::Metric::POWER_MASK == 0).fold(0,|bits,m|bits|m.bit());
     h.app.settings.performance_metrics=all_metrics;
     h.app.settings.performance_metric_order=vec![Metric::Cpu,Metric::Ram,Metric::Download,Metric::Vram,Metric::GpuTemp,Metric::Gpu,Metric::CpuTemp,Metric::Read,Metric::Upload,Metric::Write];
     for style in BarStyle::ALL {
@@ -12136,9 +12216,9 @@ fn performance_custom_selection_controls_both_docks_and_persists() {
         (vec![Metric::Upload], false, 66., 23.),
         (vec![Metric::Write], false, 66., 23.),
         (vec![Metric::Ram, Metric::Upload, Metric::Write], false, 184., 69.),
-        (vec![Metric::GpuTemp, Metric::Download, Metric::Upload, Metric::Read, Metric::Write], false, 200., 69.),
-        (Metric::ALL.to_vec(), false, 320., 184.),
-        (vec![Metric::Upload, Metric::Download, Metric::CpuTemp], true, 134., 46.),
+        (vec![Metric::GpuTemp, Metric::Upload, Metric::Download, Metric::Read, Metric::Write], false, 200., 69.),
+        (Metric::ALL.into_iter().filter(|m| m.bit() & Metric::POWER_MASK == 0).collect(), false, 320., 184.),
+        (vec![Metric::Download, Metric::Upload, Metric::CpuTemp], true, 134., 46.),
         (vec![Metric::Upload, Metric::Ram, Metric::Download, Metric::Write, Metric::Cpu], true, 184., 115.),
         (vec![Metric::CpuTemp, Metric::Upload, Metric::Cpu, Metric::Read, Metric::GpuTemp, Metric::Download,
             Metric::Vram, Metric::Write, Metric::Ram, Metric::Gpu], true, 322., 230.),
@@ -12174,7 +12254,7 @@ fn performance_custom_mixed_rates_fill_both_rows_in_preview_and_top_bar() {
     let _guard=ENV_LOCK.lock().unwrap_or_else(|e|e.into_inner());
     let mut h=H::new();
     h.app.settings.performance_bar=BarStyle::Custom;
-    h.app.settings.performance_metrics=Metric::ALL.iter().fold(0,|mask,m|mask | m.bit());
+    h.app.settings.performance_metrics=Metric::ALL.iter().filter(|m| m.bit() & crate::performance::Metric::POWER_MASK == 0).fold(0,|mask,m|mask | m.bit());
     h.app.settings.performance_metric_order=vec![
         Metric::Cpu,Metric::Ram,Metric::Download,Metric::Vram,Metric::GpuTemp,
         Metric::Gpu,Metric::CpuTemp,Metric::Read,Metric::Upload,Metric::Write,
@@ -12275,6 +12355,56 @@ fn performance_custom_mixed_rates_fill_both_rows_in_preview_and_top_bar() {
         assert!((label.center().x-value.center().x).abs()<2.,"单项上下居中填满一列");
         assert!(position(&h,"↑").is_none());
     }
+}
+
+#[test]
+fn performance_network_presents_upload_first() {
+    use crate::paint::Card;
+    use crate::performance::{BarStyle, Metric, View};
+    let _guard=ENV_LOCK.lock().unwrap_or_else(|e|e.into_inner());
+    let mut h=H::new();
+    h.app.set_page_visible(crate::app::PERFORMANCE_PAGE,true);
+    h.app.settings.performance_metrics=Metric::Upload.bit() | Metric::Download.bit();
+    h.app.performance.latest.network=[Some(401.),Some(602.)];
+    h.app.performance.latest.net_total=Some([4001,6002]);
+
+    let y=|output:&egui::FullOutput,label:&str|output.shapes.iter().find_map(|s|match &s.shape {
+        egui::Shape::Text(t) if t.galley.text()==label=>Some(t.visual_bounding_rect().center().y),
+        _=>None,
+    }).unwrap_or_else(||panic!("缺少标签：{label}"));
+    let raw=||egui::RawInput{screen_rect:Some(Rect::from_min_size(Pos2::ZERO,egui::vec2(480.,420.))),..Default::default()};
+    for style in [BarStyle::Network,BarStyle::Dashboard,BarStyle::Custom] {
+        h.app.settings.performance_bar=style;
+        for side in [false,true] {
+            let out=h.ctx.run(raw(),|ctx|{
+                egui::CentralPanel::default().show(ctx,|ui|{
+                    let card=Card::new(ui,Pos2::ZERO,ui.max_rect());
+                    if side {
+                        let height=style.side_height(h.app.settings.performance_visible_metrics(),&[]);
+                        h.app.side_performance(&card,32.,height/2.+20.,height);
+                    } else {
+                        h.app.paint_performance_bar(&card,230.);
+                    }
+                });
+            });
+            let (up,down)=if side {("602","401")} else {("602 B/s","401 B/s")};
+            assert!(y(&out,"↑")<y(&out,"↓"),"{style:?} 的上传应在下载上方");
+            assert!((y(&out,"↑")-y(&out,up)).abs()<1.,"上传箭头应配对发送读数");
+            assert!((y(&out,"↓")-y(&out,down)).abs()<1.,"下载箭头应配对接收读数");
+        }
+    }
+
+    h.app.performance.view=Some(View::Network);
+    let out=h.ctx.run(raw(),|ctx|{
+        ctx.animate_bool_with_time(egui::Id::new("performance-depth"),true,0.);
+        egui::CentralPanel::default().show(ctx,|ui|{
+            let card=Card::new(ui,Pos2::ZERO,ui.max_rect()).ghost();
+            h.app.page_performance(&card);
+        });
+    });
+    assert!(y(&out,"B/s 上传")<y(&out,"下载"));
+    assert!(y(&out,"已发送")<y(&out,"已接收"));
+    y(&out,"上传 ↑   下载 ↓");
 }
 
 #[test]
@@ -12527,7 +12657,7 @@ fn performance_morph_film() {
     h.app.set_page_visible(crate::app::PERFORMANCE_PAGE,true);
     h.app.settings.performance_bar=match std::env::var("DAOZAI_FILM_BAR").as_deref() {
         Ok("pulse")=>crate::performance::BarStyle::Pulse,
-        Ok("custom")=>{h.app.settings.performance_metrics=crate::performance::Metric::ALL.iter().fold(0,|bits,m|bits|m.bit());crate::performance::BarStyle::Custom},
+        Ok("custom")=>{h.app.settings.performance_metrics=crate::performance::Metric::ALL.iter().filter(|m| m.bit() & crate::performance::Metric::POWER_MASK == 0).fold(0,|bits,m|bits|m.bit());crate::performance::BarStyle::Custom},
         _=>crate::performance::BarStyle::Dashboard,
     };
     h.app.page=crate::app::PERFORMANCE_PAGE;
@@ -12568,3 +12698,44 @@ fn performance_morph_film() {
 #[cfg(all(windows, feature = "sdk-js"))]
 #[path = "plugin_status_ui_tests.rs"]
 mod plugin_status_ui_tests;
+
+
+#[test]
+fn resident_power_is_optional_sorted_and_persisted() {
+    use crate::performance::{BarStyle, GpuPowerKind, Metric};
+    let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut h = H::new();
+    h.app.set_page_visible(crate::app::PERFORMANCE_PAGE, true);
+    h.app.settings.show_performance = true;
+    h.app.settings.performance_bar = BarStyle::Custom;
+    let mask = Metric::CpuPower.bit() | Metric::GpuPower.bit();
+    h.app.settings.performance_metrics = mask;
+    h.app.settings.performance_metric_order = vec![Metric::GpuPower, Metric::CpuPower];
+    assert!(h.app.performance_on_bar());
+    assert_eq!(h.app.live_performance_metrics(), Metric::CpuPower.bit());
+    h.app.performance.latest.cpu_watts = Some(13.2);
+    h.app.performance.latest.gpu_watts = Some(54.3);
+    h.app.performance.latest.gpu_power_kind = Some(GpuPowerKind::Board);
+    assert!(h.app.performance_on_bar());
+    let raw = egui::RawInput{screen_rect:Some(Rect::from_min_size(Pos2::ZERO,egui::vec2(440.,80.))),..Default::default()};
+    let out = h.ctx.run(raw, |ctx| {
+        egui::CentralPanel::default().show(ctx, |ui| {
+            let origin = egui::pos2(30., 20.);
+            let clip = Rect::from_min_size(origin, egui::vec2(380., 30.));
+            h.app.paint_performance_bar(&crate::paint::Card::new(ui, origin, clip), 190.);
+        });
+    });
+    let x = |value: &str| out.shapes.iter().find_map(|shape| match &shape.shape {
+        egui::Shape::Text(t) if t.galley.text() == value => Some(t.pos.x),
+        _ => None,
+    }).expect(value);
+    assert!(x("54.3 W") < x("13.2 W"));
+    h.app.performance.latest.gpu_watts = None;
+    h.app.performance.latest.cpu_watts = None;
+    assert_eq!(h.app.live_performance_metrics(), Metric::CpuPower.bit());
+    assert!(h.app.performance_on_bar());
+    h.app.settings.save();
+    let loaded = crate::model::Settings::load();
+    assert_eq!(loaded.performance_metrics, mask);
+    assert_eq!(loaded.performance_metric_order, vec![Metric::GpuPower, Metric::CpuPower]);
+}
