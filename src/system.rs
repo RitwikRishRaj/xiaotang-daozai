@@ -1045,7 +1045,8 @@ mod tests {
         let (sender,receiver)=mpsc::channel();let (sampled,samples)=mpsc::channel();
         std::thread::spawn(move || {
             let change=NotificationEvent::new(false).unwrap();
-            let result=wait_for_notification_refresh(&stopped,&change,true,&mut None,false,||{let _=sampled.send(());});
+            let mut log_retry=LOG_RETRY;
+            let result=wait_for_notification_refresh(&stopped,&change,true,&mut None,&mut log_retry,None,||{let _=sampled.send(());});
             sender.send(result.unwrap()).unwrap();
         });
         assert_eq!(samples.recv_timeout(Duration::from_secs(3)),Ok(()));
@@ -1060,9 +1061,13 @@ mod tests {
         change.signal();
         change.signal();
         let started=Instant::now();
-        assert!(wait_for_notification_refresh(&stop,&change,true,&mut None,false,||{}).unwrap());
-        assert!(started.elapsed()>=NOTIFICATION_MIN_GAP);
-        assert!(started.elapsed()<NOTIFICATION_POLL_FALLBACK);
+        let mut window=RefreshWindow::new(started,true,None);
+        let fallback=window.deadline();
+        window.dirty(started);
+        let mut log_retry=LOG_RETRY;
+        assert!(wait_for_notification_refresh(&stop,&change,true,&mut None,&mut log_retry,None,||{}).unwrap());
+        let woke=Instant::now();
+        assert!(woke>=window.deadline() && woke<fallback);
         assert!(!change.is_signaled());
     }
     #[test]

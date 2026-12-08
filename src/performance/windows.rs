@@ -585,11 +585,11 @@ impl Drop for EngineCounter {
 fn engine_kind(engtype: &str) -> Option<&'static str> {
     match engtype {
         "3d" => Some("3D"),
-        "videodecode" => Some("视频解码"),
-        "videoencode" => Some("视频编码"),
-        "videoprocessing" => Some("视频处理"),
-        "copy" => Some("复制"),
-        t if t.starts_with("compute") => Some("计算"),
+        "videodecode" => Some(crate::tr!("视频解码", "Video decode")),
+        "videoencode" => Some(crate::tr!("视频编码", "Video encode")),
+        "videoprocessing" => Some(crate::tr!("视频处理", "Video processing")),
+        "copy" => Some(crate::tr!("复制", "Copy")),
+        t if t.starts_with("compute") => Some(crate::tr!("计算", "Compute")),
         _ => None,
     }
 }
