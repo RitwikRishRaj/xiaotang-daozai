@@ -173,7 +173,7 @@ impl State {
                 let fresh=now.saturating_duration_since(r.observed)<=FRESH_FOR;
                 (fresh,fresh&&r.source==BatterySource::Gatt,r.observed)
             }).cloned();
-            Device{id:e.key.clone(),name:e.name.clone(),kind:e.kind,battery:reading.as_ref().map(|r|r.percent),reading,connected:e.connected,..Device::default()}
+            Device{id:e.key.clone(),name:english_name(&e.name),kind:e.kind,battery:reading.as_ref().map(|r|r.percent),reading,connected:e.connected,..Device::default()}
         }).collect();
         devices.sort_by(|a,b|b.connected.cmp(&a.connected).then_with(||a.id.cmp(&b.id)));devices
     }
@@ -216,3 +216,24 @@ pub(super) fn pnp_address(instance:&str)->Option<String> {
 #[cfg(test)]
 #[path="state_tests.rs"]
 mod tests;
+
+/// English edition: the receiver tables (built-in and remote) name models in Chinese.
+fn english_name(name:&str)->String {
+    if crate::locale::is_english() {receiver_words(name)} else {name.to_owned()}
+}
+
+fn receiver_words(name:&str)->String {
+    if name.is_ascii() {return name.to_owned();}
+    let mut s=name.to_owned();
+    for (cn,en) in [("迈从","MCHOSE "),("前行者","EWEADN "),("航世","BOW "),("罗技","Logitech "),("维咖","Weika "),("魔比风","Mobifeng "),("蜻蜓","Dragonfly "),
+        ("鼠标","Mouse "),("键盘","Keyboard "),("无线","Wireless "),("接收器","Receiver"),("（"," ("),("）",")")] {s=s.replace(cn,en);}
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+#[test]
+fn receiver_names_read_in_english() {
+    assert_eq!(receiver_words("迈从 G98 Pro 2.4G 接收器"),"MCHOSE G98 Pro 2.4G Receiver");
+    assert_eq!(receiver_words("VGN 2.4G 鼠标接收器"),"VGN 2.4G Mouse Receiver");
+    assert_eq!(receiver_words("罗技接收器"),"Logitech Receiver");
+    assert_eq!(receiver_words("DualSense（Haute 4DS）"),"DualSense (Haute 4DS)");
+}

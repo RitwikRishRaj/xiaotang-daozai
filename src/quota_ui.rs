@@ -973,7 +973,7 @@ impl App {
             let mut group=connection_group(self.quota.provider);
             ui.add_enabled_ui(self.quota.connect_target.is_none()&&self.quota.api_connecting.is_none()&&self.quota.kiro_connecting.is_none()&&self.quota.workbuddy_connecting.is_none()&&self.quota.deepseek_connecting.is_none()&&self.quota.gemini_connecting.is_none()&&self.quota.doubao_connecting.is_none()&&self.quota.login.is_none(),|ui|{
                 settings_control_row(ui,crate::tr!("服务", "Service"),56.0,|ui|{egui::ComboBox::from_id_salt("quota-provider").selected_text(connection_name(group)).show_ui(ui,|ui|{
-                    for p in Provider::ALL.into_iter().filter(|p|connection_group(*p)==*p){ui.selectable_value(&mut group,p,connection_name(p));}
+                    for p in Provider::ALL.into_iter().filter(|p|connection_group(*p)==*p&&!(crate::locale::is_english()&&*p==Provider::Doubao)){ui.selectable_value(&mut group,p,connection_name(p));}
                 }).response});
             });
             if group!=connection_group(previous_provider){self.quota.provider=group;}

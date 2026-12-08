@@ -2615,12 +2615,12 @@ impl App {
                             ui.separator();
                             let mut date_modes=|ui:&mut egui::Ui|{
                                 use crate::model::ResidentDate;
-                                let modes=[
+                                let modes:Vec<_>=[
                                     (ResidentDate::Off,crate::tr!("关闭", "Off")),
                                     (ResidentDate::LunarOnly,crate::tr!("仅农历", "Lunar Only")),
                                     (ResidentDate::Gregorian,crate::tr!("仅公历", "Gregorian Only")),
                                     (ResidentDate::Lunar,crate::tr!("公历＋农历", "Both")),
-                                ];
+                                ].into_iter().filter(|(mode,_)|!crate::locale::is_english()||!matches!(mode,ResidentDate::LunarOnly|ResidentDate::Lunar)).collect();
                                 if settings_segmented(ui,&mut self.settings.resident_date,&modes,52.0) {
                                     ctx.request_repaint_of(egui::ViewportId::ROOT);
                                 }
@@ -2953,13 +2953,15 @@ impl App {
                         });
                         // 聊天软件：一个软件一行、一个开关；附属选项缩进跟在所属软件下面。
                         let master=self.settings.notifications;
-                        settings_label(ui,crate::tr!("聊天软件", "Chat Apps"));
+                        settings_label(ui,crate::tr!("聊天软件", "App Notifications"));
                         if !master {
                             ui.label(egui::RichText::new(crate::tr!("提醒总开关已关闭，打开后下面的提醒才会生效", "Turn on alerts to receive notifications from the apps below.")).size(12.0).color(Color32::from_rgb(230,150,40)));
                         }
                         let mut open_connect=false;
                         settings_card(ui,|ui|{
                             ui.add_enabled_ui(master,|ui|{
+                                // English edition: China-only chat apps are hidden; Windows notifications stay.
+                                if !crate::locale::is_english() {
                                 setting_row(ui,crate::tr!("微信", "WeChat"),crate::tr!("根据任务栏闪动提醒，不读取联系人或聊天正文", "Detects taskbar flashes without reading contacts or messages"),&mut self.settings.wechat_notifications);
                                 if self.settings.wechat_notifications {
                                     use crate::model::{WechatWakeMethod,WechatWakeShortcut};
@@ -2995,10 +2997,11 @@ impl App {
                                     if client.enabled(&self.settings) && !self.messenger_status(client).is_empty(){settings_hint(ui,&self.messenger_status(client));}
                                 }
                                 ui.separator();
+                                }
                                 ui.horizontal(|ui|{
                                     ui.vertical(|ui|{
                                         ui.spacing_mut().item_spacing.y=2.0;
-                                        ui.label(egui::RichText::new(crate::tr!("QQ 与其他应用", "QQ and Other Apps")).size(13.0).color(settings_color(ctx,Color32::WHITE,Color32::from_rgb(30,34,41))));
+                                        ui.label(egui::RichText::new(crate::tr!("QQ 与其他应用", "Windows Notifications")).size(13.0).color(settings_color(ctx,Color32::WHITE,Color32::from_rgb(30,34,41))));
                                         ui.label(egui::RichText::new(&self.listener_status).size(11.5).color(settings_color(ctx,Color32::from_gray(175),Color32::from_gray(90))));
                                     });
                                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{
@@ -3007,7 +3010,7 @@ impl App {
                                         } else if ui.button(crate::tr!("连接…", "Connect…")).clicked(){open_connect=true;}
                                     });
                                 });
-                                sub(ui,crate::tr!("显示通知正文", "Show Notification Text"),crate::tr!("适用于 QQ、Windows 通知和本机接入；屏幕共享时建议关闭", "Applies to QQ, Windows notifications, and local integrations. Turn off when sharing your screen."),&mut self.settings.notification_preview);
+                                sub(ui,crate::tr!("显示通知正文", "Show Notification Text"),crate::tr!("适用于 QQ、Windows 通知和本机接入；屏幕共享时建议关闭", "Applies to Windows notifications and local integrations. Turn off when sharing your screen."),&mut self.settings.notification_preview);
                                 // 收到过通知的应用可能有几十个：默认收起，展开后用可点选的标签排成几行，不再一应用一行。
                                 let before_apps=self.notification_apps.items.clone();
                                 let total=self.notification_apps.items.len();
@@ -3034,10 +3037,12 @@ impl App {
                             let mut close=false;
                             let modal=egui::Modal::new(connect_id.with("modal")).frame(settings_modal_frame(ctx)).backdrop_color(Color32::from_black_alpha(110)).show(ctx,|ui|{
                                 ui.set_width(360.0);
-                                settings_apply_style(ui);if settings_modal_title(ui,crate::tr!("连接 QQ 与其他应用", "Connect QQ and Other Apps")){close=true;}
+                                settings_apply_style(ui);if settings_modal_title(ui,crate::tr!("连接 QQ 与其他应用", "Connect Windows Notifications")){close=true;}
+                                if !crate::locale::is_english() {
                                 if ui.add_sized([ui.available_width(),30.0],egui::Button::new(crate::tr!("只连接 QQ", "Connect Only QQ"))).clicked(){self.pending.push(Cmd::RequestQqNotifications);close=true;}
                                 settings_hint(ui,crate::tr!("QQ 需开启系统通知；新通知在岛上显示约 4.5 秒，默认隐藏正文。", "Enable Windows notifications in QQ. New alerts appear on the island for about 4.5 seconds, with message text hidden by default."));
                                 ui.add_space(6.0);
+                                }
                                 if ui.add_sized([ui.available_width(),30.0],egui::Button::new(crate::tr!("连接所有应用通知", "Connect All App Notifications"))).clicked(){self.pending.push(Cmd::RequestNotifications);close=true;}
                                 settings_hint(ui,crate::tr!("只接收 Windows 通知中心可见的内容；应用会在收到通知后出现在列表里。", "Only receives notifications shown in Windows Notification Center. Apps appear in the list after sending a notification."));
                                 ui.add_space(8.0);
@@ -3150,7 +3155,7 @@ impl App {
                             settings_control_row(ui,crate::tr!("邮箱服务", "Provider"),56.0,|ui|{
                                 let width=if crate::locale::is_english(){188.0}else{160.0};
                                 egui::ComboBox::from_id_salt("mail-provider").width(width).selected_text(self.mail.form.provider.label()).show_ui(ui,|ui|{
-                                    for p in crate::mail::Provider::ALL{if ui.selectable_label(self.mail.form.provider==p,p.label()).clicked(){self.mail.form.provider=p;}}
+                                    for p in crate::mail::Provider::ALL.into_iter().filter(|p|!crate::locale::is_english()||!matches!(p,crate::mail::Provider::Qq|crate::mail::Provider::Mail163|crate::mail::Provider::Mail126|crate::mail::Provider::Exmail)){if ui.selectable_label(self.mail.form.provider==p,p.label()).clicked(){self.mail.form.provider=p;}}
                                 }).response
                             });
                             ui.add_space(5.0);
@@ -3303,7 +3308,11 @@ impl App {
                                 ui.spacing_mut().item_spacing.x=2.0;
                                 // 六个平台分两行：飞书 / 钉钉 / 企业微信，iCloud / CalDAV / Exchange。
                                 let width=((ui.available_width()-4.0)/3.0).max(80.0);
-                                for row in crate::calendar::Provider::ALL.chunks(3){
+                                use crate::calendar::Provider as Cal;
+                                let china=|p:&Cal|crate::locale::is_english()&&matches!(p,Cal::Feishu|Cal::DingTalk|Cal::WeCom);
+                                if china(&self.calendar.form.provider){self.calendar.form.provider=Cal::ICloud;}
+                                let providers:Vec<Cal>=Cal::ALL.into_iter().filter(|p|!china(p)).collect();
+                                for row in providers.chunks(3){
                                     ui.horizontal(|ui|{
                                         for &p in row{
                                             let selected=self.calendar.form.provider==p;
@@ -3429,8 +3438,17 @@ impl App {
                                 ui.hyperlink_to("CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/");
                             });
                         });
-                        settings_label(ui,crate::tr!("支持作者", "Support the Developer"));
-                        settings_card(ui,|ui|support_author(ui,&mut self.supporters));
+                        if crate::locale::is_english() {
+                            // English edition: a plain credit to the original author instead of the supporter wall.
+                            settings_label(ui,"Credits");
+                            settings_card(ui,|ui|{
+                                ui.label("Daozai was originally created by Renly1994. This English edition is built on their open-source project.");
+                                ui.hyperlink_to("Visit and support the original project","https://github.com/Renly1994/xiaotang-daozai");
+                            });
+                        } else {
+                            settings_label(ui,crate::tr!("支持作者", "Support the Developer"));
+                            settings_card(ui,|ui|support_author(ui,&mut self.supporters));
+                        }
                     }
                     }
                 });

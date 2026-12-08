@@ -236,7 +236,9 @@ impl App {
         settings_card(ui,|ui|{
             let width=(ui.available_width()-ui.spacing().item_spacing.x)/2.0;
             ui.horizontal(|ui|{
-                for provider in [Provider::OpenMeteo,Provider::Qweather]{
+                // English edition: QWeather is a China-only service.
+                let providers:&[Provider]=if crate::locale::is_english(){&[Provider::OpenMeteo]}else{&[Provider::OpenMeteo,Provider::Qweather]};
+                for &provider in providers{
                     let selected=self.weather_source.selected==provider;
                     if provider_option(ui,provider,selected,width).clicked()&& !selected{
                         self.weather_source.selected=provider;self.weather_source.message=None;
