@@ -2,14 +2,13 @@
 use eframe::egui;
 use std::{io::{Read, Write}, path::PathBuf, sync::{mpsc::{self, Receiver}, Arc, atomic::{AtomicBool, Ordering}}, time::{Duration, Instant}};
 
-const REPOSITORY: &str = "https://github.com/Renly1994/xiaotang-daozai";
+// English-only fork: updates come from the fork's GitHub releases, never the Chinese upstream builds.
+const REPOSITORY: &str = "https://github.com/RitwikRishRaj/xiaotang-daozai";
 const GITEE_REPO: &str = "https://gitee.com/xiaotangtoken/xiaotang-daozai";
 const GITEE_MANIFEST: &str = "https://gitee.com/xiaotangtoken/xiaotang-daozai/raw/main/updates/latest.json";
-const GITEE_RELEASES: &str = "https://gitee.com/xiaotangtoken/xiaotang-daozai/releases";
 const MAX_METADATA: usize = 256 * 1024;
-const API: &str = "https://api.github.com/repos/Renly1994/xiaotang-daozai/releases/latest";
-const RELEASES: &str = "https://github.com/Renly1994/xiaotang-daozai/releases/latest";
-const BACKUP_DOWNLOAD: &str = "https://pan.quark.cn/s/0a39b4e1f332";
+const API: &str = "https://api.github.com/repos/RitwikRishRaj/xiaotang-daozai/releases/latest";
+const RELEASES: &str = "https://github.com/RitwikRishRaj/xiaotang-daozai/releases/latest";
 const STARTUP_WINDOW: Duration = Duration::from_secs(10);
 const CHECK_INTERVAL: Duration = Duration::from_secs(24 * 3600);
 const RETRY_INTERVAL: Duration = Duration::from_secs(3600);
@@ -161,7 +160,6 @@ impl State {
             Some(Err(message)) => {
                 ui.label(message);
                 ui.hyperlink_to("GitHub", RELEASES);
-                ui.hyperlink_to("Gitee", GITEE_RELEASES);
             }
             None if self.rx.is_some() => { ui.label(crate::tr!("正在检查…", "Checking…")); }
             _ => {}
@@ -290,12 +288,6 @@ impl State {
                         }
                         ui.add_space(2.0);
                         ui.horizontal(|ui| {
-                            ui.hyperlink_to(egui::RichText::new(crate::tr!("网盘下载", "Backup drive")).size(11.5).color(theme::BLUE),BACKUP_DOWNLOAD);
-                            if release.package.as_ref().is_none_or(|p| !p.url.starts_with(GITEE_REPO)) {
-                                ui.label(egui::RichText::new("·").color(theme::DIM));
-                                ui.hyperlink_to(egui::RichText::new("Gitee").size(11.5).color(theme::BLUE), GITEE_RELEASES);
-                            }
-                            ui.label(egui::RichText::new("·").color(theme::DIM));
                             ui.hyperlink_to(egui::RichText::new(crate::tr!("浏览器下载", "Download in browser")).size(11.5).color(theme::GRAY),&release.page);
                             ui.label(egui::RichText::new("·").color(theme::DIM));
                             ui.hyperlink_to(egui::RichText::new(crate::tr!("查看发布说明", "Release notes")).size(11.5).color(theme::GRAY),&release.page);
@@ -399,7 +391,8 @@ fn check_error(error: ureq::Error) -> String {
 }
 
 fn check() -> Result<Option<Release>, String> {
-    check_sources(check_github, check_gitee)
+    // English-only fork: no Gitee fallback; its manifest lists the upstream Chinese build.
+    check_sources(check_github, || Err(String::new()))
 }
 
 fn check_sources(
@@ -410,7 +403,7 @@ fn check_sources(
         ok @ Ok(_) => ok,
         Err(_) => gitee().map_err(|_| crate::tr!(
             "无法从 GitHub 或 Gitee 检查更新，可打开发布页手动下载。",
-            "Could not check GitHub or Gitee. Open a releases page to download manually."
+            "Could not check for updates. Open the releases page to download manually."
         ).into()),
     }
 }
