@@ -338,6 +338,12 @@ impl LocalPlugins {
             .is_some_and(|market| market.sync_job.is_some())
     }
 
+    /// Lets the screenshot exporter show a cached copy of the real market.
+    #[cfg(test)]
+    pub(crate) fn preview_official_market(&mut self) {
+        self.official_market.test_index = market::official_index_url().ok();
+    }
+
     #[cfg(test)]
     pub(super) fn set_official_test_index(&mut self, index: url::Url) {
         self.official_market.test_index = Some(index);

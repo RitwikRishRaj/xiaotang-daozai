@@ -946,7 +946,7 @@ impl LocalPlugins {
             return;
         }
         ctx.request_repaint_after(remaining);
-        let plugin = &self.records[id].package.as_ref().unwrap().manifest.name;
+        let plugin = self.records[id].package.as_ref().unwrap().manifest.title();
         let url = &request.url;
         let can_choose = ctx.input(|input| input.time > request.opened_at_ui_time);
         let (cancel, open) = draw_island_prompt(card, "plugin-confirm-browser-link", |ui, height| {
@@ -1124,7 +1124,7 @@ impl LocalPlugins {
                 if !record.notice_history.accept(&notice.id, now_ms) {
                     return None;
                 }
-                let name = record.package.as_ref()?.manifest.name.clone();
+                let name = record.package.as_ref()?.manifest.title().to_owned();
                 let data = serde_json::to_vec(&record).ok()?;
                 // 提醒回执和私有数据共用可重启读取的原子快照。
                 if data.len() > 2 * 1024 * 1024

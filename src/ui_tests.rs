@@ -5237,6 +5237,29 @@ fn touchpad_swipe(h:&mut H,sign:f32) {
 }
 
 #[test]
+fn sideways_touchpad_swipes_turn_pages_even_over_a_list() {
+    let _g=ENV_LOCK.lock().unwrap_or_else(|e|e.into_inner());let mut h=H::new();
+    let swipe=|h:&mut H,x:f32,y:f32| for units in [4,9,17,28,41,52,47,39,33,28,24,20,17,15,12,10,9,7,6,5,4,4,3,3,2,2,2,1,1,1] {
+        h.frame(vec![egui::Event::MouseWheel{unit:egui::MouseWheelUnit::Point,delta:Vec2::new(x,y)*units as f32/3.0,modifiers:Default::default()}]);
+    };
+    h.app.todos.items=(0..30).map(|n|crate::model::TodoItem::new(format!("task {n}"))).collect();
+    h.hover(Pos2::new(WIN_W/2.0,12.0),1.0);
+    h.app.show_page(crate::app::TODO_PAGE);
+    let list=H::local(220.0,90.0);
+    h.hover(list,0.6);
+    swipe(&mut h,-1.0,0.1);
+    assert_eq!(h.app.page,crate::app::TODO_PAGE+1,"fingers moving left turn to the next page, once");
+    h.hover(list,0.4);
+    swipe(&mut h,1.0,-0.1);
+    assert_eq!(h.app.page,crate::app::TODO_PAGE,"and right goes back");
+    h.hover(list,0.4);
+    // Scrolling a list with a slightly crooked finger scrolls the list and nothing else.
+    swipe(&mut h,-0.6,-1.0);
+    assert_eq!(h.app.page,crate::app::TODO_PAGE);
+    assert!(h.app.todo_first>1,"the list should have scrolled");
+}
+
+#[test]
 fn one_touchpad_swipe_turns_one_page() {
     let _g=ENV_LOCK.lock().unwrap_or_else(|e|e.into_inner());let mut h=H::new();
     h.app.shelf.items.clear();h.app.todos.items.clear();
@@ -12996,12 +13019,18 @@ fn settings_gallery(){
             if std::env::var("DAOZAI_SETTINGS_TABS").is_ok_and(|tabs|!tabs.split(',').any(|t|t==tab.to_string())) {continue;}
             let mut h=H::new();h.app.open_settings();h.ctx.set_embed_viewports(false);
             h.quota_accounts(2);
-            // DAOZAI_PREVIEW_OPEN 导出英文界面，并展开所有菜单和插件教程。
+            // DAOZAI_PREVIEW_OPEN 导出英文界面，并展开所有菜单和插件教程；DAOZAI_PREVIEW_MARKET=目录 改看其中缓存的集市。
             if std::env::var_os("DAOZAI_PREVIEW_OPEN").is_some() {
                 crate::locale::set(crate::locale::Language::English);
                 h.app.performance.latest.gpu_name="AMD Radeon(TM) Graphics".into();
                 if tab==0 {h.ctx.memory_mut(|m|m.set_everything_is_visible(true));}
-                if tab==crate::extras::SETTINGS_TAB_PLUGINS {h.ctx.data_mut(|d|d.insert_temp(egui::Id::new("plugin-guide").with("opened"),0.0_f64));}
+                let market=std::env::var_os("DAOZAI_PREVIEW_MARKET");
+                if let Some(source)=&market {
+                    let target=crate::model::config_dir().join("local-plugins");std::fs::create_dir_all(&target).unwrap();
+                    for file in std::fs::read_dir(source).unwrap().flatten() {std::fs::copy(file.path(),target.join(file.file_name())).unwrap();}
+                    h.app.plugins.preview_official_market();
+                }
+                if tab==crate::extras::SETTINGS_TAB_PLUGINS && market.is_none() {h.ctx.data_mut(|d|d.insert_temp(egui::Id::new("plugin-guide").with("opened"),0.0_f64));}
             }
             h.app.settings.settings_theme=mode;h.app.settings_tab=tab;
             if tab==6 {

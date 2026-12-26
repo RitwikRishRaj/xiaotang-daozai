@@ -204,7 +204,7 @@ unsafe fn set_mouse_passthrough_style(hwnd: HWND, passive: bool, keep_layered: b
     }
 }
 
-// 仅在切页把鼠标留在岛外时接续垂直滚轮。点击、横滚和移出都会立即交还下层窗口。
+// 仅在切页把鼠标留在岛外时接续滚轮和双指滑动。点击和移出都会立即交还下层窗口。
 unsafe extern "system" fn on_page_wheel(code:i32,wp:WPARAM,lp:LPARAM)->LRESULT {
     if code==HC_ACTION as i32 {
         use windows::Win32::UI::Input::KeyboardAndMouse::{VK_CONTROL,VK_MENU,VK_SHIFT};
@@ -282,13 +282,13 @@ unsafe fn route_page_wheel(msg:u32,event:&MSLLHOOKSTRUCT,modified:bool)->bool {
     let p=event.pt;
     let inside=p.x>=area.left && p.x<area.right && p.y>=area.top && p.y<area.bottom;
     if inside && msg==WM_MOUSEMOVE {return false;}
-    if inside && msg==WM_MOUSEWHEEL {
+    if inside && matches!(msg,WM_MOUSEWHEEL|WM_MOUSEHWHEEL) {
         // 新页边缘与续滚范围略有重叠，落在可操作区域内的滚轮仍走原生分发。
         let mut window=RECT::default();
         if GetWindowRect(hwnd,&mut window).is_ok() && inside_hit(p.x-window.left,p.y-window.top) {return false;}
         if !modified {
             let pos=LPARAM(((p.x as u16 as u32) | ((p.y as u16 as u32)<<16)) as isize);
-            if PostMessageW(hwnd,WM_MOUSEWHEEL,WPARAM((event.mouseData & 0xffff0000) as usize),pos).is_ok() {return true;}
+            if PostMessageW(hwnd,msg,WPARAM((event.mouseData & 0xffff0000) as usize),pos).is_ok() {return true;}
         }
     }
     PAGE_WHEEL_TARGET.set(None);
@@ -2032,7 +2032,7 @@ mod tests {
         let panel=(-110-window.left,40-window.top,-80-window.left,58-window.top);
         let saved=std::mem::replace(&mut *hit().lock().unwrap(),vec![panel]);
         let event=MSLLHOOKSTRUCT{pt:POINT{x:-95,y:65},mouseData:(-30i16 as u16 as u32)<<16,..Default::default()};
-        for (cancel,modified) in [(WM_LBUTTONDOWN,false),(WM_MOUSEHWHEEL,false),(WM_MOUSEMOVE,false),(WM_MOUSEWHEEL,true)] {
+        for (cancel,modified) in [(WM_LBUTTONDOWN,false),(WM_MOUSEMOVE,false),(WM_MOUSEWHEEL,true)] {
             PAGE_WHEEL_TARGET.set(target);
             let overlap=MSLLHOOKSTRUCT{pt:POINT{x:-95,y:55},..event};
             assert!(!route_page_wheel(WM_MOUSEWHEEL,&overlap,false),"移入重叠处时滚轮由岛内原生控件接收");
@@ -2040,6 +2040,9 @@ mod tests {
             let mut message=MSG::default();
             assert!(PeekMessageW(&mut message,hwnd,WM_MOUSEWHEEL,WM_MOUSEWHEEL,PM_REMOVE).as_bool());
             assert_eq!((message.wParam.0>>16) as i16,-30);
+            // 左右滑动翻页后的余势同样留在岛内，否则会让下面的浏览器后退。
+            assert!(route_page_wheel(WM_MOUSEHWHEEL,&event,false));
+            assert!(PeekMessageW(&mut message,hwnd,WM_MOUSEHWHEEL,WM_MOUSEHWHEEL,PM_REMOVE).as_bool());
             let point=if cancel==WM_MOUSEMOVE {POINT{x:-88,y:65}}else{event.pt};
             assert!(!route_page_wheel(cancel,&MSLLHOOKSTRUCT{pt:point,..event},modified));
             assert!(!route_page_wheel(WM_MOUSEWHEEL,&event,false));

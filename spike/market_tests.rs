@@ -357,6 +357,21 @@ fn market_validates_settings_info_sources_when_packing_and_loading() -> Result<(
 }
 
 #[test]
+fn a_market_three_times_as_large_still_loads() -> Result<()> {
+    let fixture = Fixture::new()?;
+    let plugins: Vec<_> = (0..280).map(|n| json!({
+        "id": format!("author.plugin{n}"), "name": format!("插件 {n}"), "author": "作者", "version": "1.0.0", "size": 1000, "sha256": "0".repeat(64),
+        "presentation": {"description": "在岛上查看进度、用量和提醒，支持常驻显示。".repeat(5), "updated_on": "2026-12-26"},
+    })).collect();
+    let list = serde_json::to_vec(&json!({"format": 1, "plugins": plugins}))?;
+    assert!(list.len() > 140 * 1024, "{}", list.len());
+    let path = fixture.0.join("catalog.json");
+    fs::write(&path, &list)?;
+    assert_eq!(Catalog::restore_official(path, official_index_url()?)?.entries.len(), 280);
+    Ok(())
+}
+
+#[test]
 fn english_author_template_is_in_english_and_runs() -> Result<()> {
     let fixture = Fixture::new()?;
     crate::locale::set(crate::locale::Language::English);

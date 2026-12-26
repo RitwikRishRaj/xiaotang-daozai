@@ -94,7 +94,7 @@ Lyrics come from [LRCLIB](https://lrclib.net). Songs in Hindi, Punjabi, Bengali,
 - **Notch or pill shape**, sized from 80% to 300%.
 - **Place it** at the top, bottom, left, right or inside the taskbar, on any monitor.
 - **Choose your pages:** hide the ones you don't use and drag the rest into order.
-- **Plugins** add more pages and looks. Many are made by the original Chinese community, so their text may be in Chinese.
+- **Plugins** add more pages and looks. They come from the original project's community market. Names and descriptions are in English here, but a plugin itself may still show Chinese.
 
 ## What's different from the original
 
@@ -125,6 +125,7 @@ Lyrics come from [LRCLIB](https://lrclib.net). Songs in Hindi, Punjabi, Bengali,
 | Missing album covers | NetEase Cloud Music, with the song title and artist |
 | Updates | GitHub |
 | Plugin market | Gitee, plus a counter for downloads and likes that uses a random install ID |
+| Translating a new plugin | MyMemory, with that plugin's public name and description, only when you click **Translate** |
 | Wireless battery add-on (optional) | Gitee |
 
 ## Build from source

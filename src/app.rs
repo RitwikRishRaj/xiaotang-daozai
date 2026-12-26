@@ -133,16 +133,21 @@ struct WheelGesture {
     touchpad: bool,
     turned: bool,
     scrolled: bool,
+    sideways: bool,
     /// 最快速度和之后的最低速度，用来认出渐弱途中的又一次滑动。
     peak: f32,
     low: f32,
 }
 
 impl WheelGesture {
-    fn feed(&mut self, t: f64, scroll: f32) {
+    fn feed(&mut self, t: f64, scroll: f32, sideways: bool) {
         let speed = scroll.abs() / (t - self.at).clamp(0.004, 0.1) as f32;
         let pushed_again = self.low < self.peak * 0.5 && speed > self.low * 2.0 + 250.0;
-        if t - self.at > 0.18 || self.last * scroll < 0.0 || pushed_again { *self = Self::default(); }
+        // 一次滑动里方向偶尔会跳到另一轴，只清余量，不当成新的滑动。
+        let same_axis = sideways == self.sideways;
+        if t - self.at > 0.18 || same_axis && self.last * scroll < 0.0 || pushed_again { *self = Self::default(); }
+        if !same_axis { self.delta = 0.0; }
+        self.sideways = sideways;
         if speed > self.peak { (self.peak, self.low) = (speed, speed); } else { self.low = self.low.min(speed); }
         self.touchpad |= (scroll / 40.0 - (scroll / 40.0).round()).abs() > 0.001;
         self.delta += scroll;
@@ -2745,6 +2750,12 @@ impl App {
         self.expand_page();
     }
 
+    fn wheel_page(&mut self,next:bool) {
+        self.navigate_page(next);
+        self.wheel_page_at=self.t;
+        self.wheel.turned=true;
+    }
+
     fn navigate_page(&mut self,next:bool) {
         let pages:Vec<_>=self.navigation_pages().collect();
         let Some(position)=pages.iter().position(|&page|page==self.page) else {
@@ -3726,7 +3737,10 @@ impl App {
             ctx.stop_dragging();
         }
         if !sorting_shelf && !island_prompt_pending && !plugin_notice_detail && (!editing || scrolling_todo_editor) && page_hover && self.open && self.reveal > 0.95 {
-            let (scroll, left, right, esc) = ctx.input(|i| (i.raw_scroll_delta.y, i.key_pressed(egui::Key::ArrowLeft), i.key_pressed(egui::Key::ArrowRight), i.key_pressed(egui::Key::Escape)));
+            let (swipe, left, right, esc) = ctx.input(|i| (i.raw_scroll_delta, i.key_pressed(egui::Key::ArrowLeft), i.key_pressed(egui::Key::ArrowRight), i.key_pressed(egui::Key::Escape)));
+            // 双指左右滑动总是翻页；上下滑动在列表上滚动列表，其余地方翻页。
+            let sideways = swipe.x.abs() > swipe.y.abs();
+            let scroll = if sideways {swipe.x} else {swipe.y};
             if esc { self.hover_lock = true; }
             if !editing && (left || right) {
                 self.wheel.delta=0.0;
@@ -3751,9 +3765,18 @@ impl App {
                     }).is_some_and(|area|area.contains(cursor));
                 #[cfg(not(feature="sdk-js"))]
                 let status_scroll=false;
-                self.wheel.feed(self.t,scroll);
+                self.wheel.feed(self.t,scroll,sideways);
                 // 这一次滑动已经翻过页，渐弱的尾巴不再翻页，也不滚动新页里的列表。
                 if self.wheel.touchpad && self.wheel.turned {
+                    ctx.input_mut(|i|{i.raw_scroll_delta=Vec2::ZERO;i.smooth_scroll_delta=Vec2::ZERO;});
+                }
+                else if sideways {
+                    // 门槛比上下滑动高：滚列表时手指难免略偏，不应误翻页。
+                    if self.wheel.delta.abs()>=24.0 {
+                        let next=self.wheel.delta<0.0;
+                        self.wheel.delta=0.0;
+                        if !editing && !self.wheel.scrolled && self.t-self.wheel_page_at>=0.08 {self.wheel_page(next);}
+                    }
                     ctx.input_mut(|i|{i.raw_scroll_delta=Vec2::ZERO;i.smooth_scroll_delta=Vec2::ZERO;});
                 }
                 else if mail_reading || mail_list || music_volume || status_scroll {self.wheel.delta=0.0;}
@@ -3788,9 +3811,7 @@ impl App {
                         self.wheel.scrolled=content_scrolls && self.wheel.touchpad;
                         // 内容溢出时滚动列表并停在边界；未溢出时滚轮翻页。
                         if !editing && !scrolled && !content_scrolls && self.t-self.wheel_page_at>=0.08 {
-                            self.navigate_page(next);
-                            self.wheel_page_at=self.t;
-                            self.wheel.turned=true;
+                            self.wheel_page(next);
                         }
                         ctx.input_mut(|i|{i.raw_scroll_delta=Vec2::ZERO;i.smooth_scroll_delta=Vec2::ZERO;});
                     }

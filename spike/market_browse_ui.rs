@@ -45,7 +45,7 @@ fn sort_entries(
             (Reverse(downloads(&entry.id)), Reverse(date))
         }),
         MarketSort::Published => entries.sort_by_cached_key(|entry| Reverse(published_at(&entry.id))),
-        MarketSort::Name => entries.sort_by_cached_key(|entry| entry.name.to_lowercase()),
+        MarketSort::Name => entries.sort_by_cached_key(|entry| market_english::english(&entry.name).to_lowercase()),
     }
 }
 
@@ -282,15 +282,16 @@ fn entry_badge(ui: &mut egui::Ui, catalog: &market::Catalog, entry: &market::Ent
     }
 }
 
-fn entry_description<'a>(entry: &'a market::Entry) -> &'a str {
+fn entry_description(entry: &market::Entry) -> std::borrow::Cow<'_, str> {
     entry
         .presentation
         .as_ref()
         .and_then(|details| details.description.as_deref())
+        .map(market_english::description)
         .unwrap_or(match entry.owner() {
             Some("wireless") => crate::tr!("扩展 2.4G USB 接收器型号。", "Adds support for more 2.4 GHz USB receivers."),
             _ => crate::tr!("在岛上显示信息。", "Shows information on the island."),
-        })
+        }.into())
 }
 
 fn compact(value: Option<u64>) -> String {
@@ -454,6 +455,30 @@ const AVATAR_TEXTURES: &str = "plugin-market-avatar-textures";
 type AvatarTextures = std::collections::VecDeque<(egui::Id, Option<egui::TextureHandle>)>;
 
 impl LocalPlugins {
+    /// Says where these plugins come from, and offers to translate any that arrived after this version.
+    fn market_origin(&self, ui: &mut egui::Ui, catalog: Option<&market::Catalog>) {
+        settings_hint(ui, "These plugins come from the public community market of the original Daozai by Renly1994, and most of their authors write in Chinese. The names and descriptions are translated for this edition, but a plugin may still show Chinese on your island.");
+        ui.hyperlink_to(egui::RichText::new("See the original plugin repository").size(11.5), "https://github.com/Renly1994/xiaotang-daozai-plugins");
+        let new: Vec<Vec<&str>> = catalog.into_iter().flat_map(|catalog| &catalog.entries).map(|entry| {
+            [Some(entry.name.as_str()), entry.presentation.as_ref().and_then(|details| details.description.as_deref())]
+                .into_iter().flatten().filter(|text| market_english::missing(text)).collect()
+        }).filter(|texts: &Vec<_>| !texts.is_empty()).collect();
+        if new.is_empty() { return; }
+        let work = market_english::work();
+        ui.horizontal(|ui| {
+            if work.running {
+                ui.spinner();
+                settings_hint(ui, &format!("Translating, {} to go…", new.len()));
+                return;
+            }
+            let label = if work.error.is_some() { "Try again".to_owned() } else if new.len() == 1 { "Translate 1 new plugin".into() } else { format!("Translate {} new plugins", new.len()) };
+            if ui.button(label).on_hover_text("Sends their names and descriptions to MyMemory, a free online translation service. The answers are saved on this PC, so each plugin is sent only once.").clicked() {
+                market_english::translate(ui.ctx(), &self.dir, new.concat().into_iter().map(str::to_owned).collect());
+            }
+            if let Some(error) = &work.error { settings_hint(ui, error); }
+        });
+    }
+
     /// 集市页包含目录、搜索、分类与分页。
     pub(super) fn market(&mut self, ui: &mut egui::Ui, view: MarketView) -> MarketNav {
         let _ = self.load_market_view(view, false);
@@ -485,6 +510,10 @@ impl LocalPlugins {
                 plugin_guide_ui::open_guide(ui);
             }
             ui.add_space(14.0);
+            if crate::locale::is_english() {
+                self.market_origin(ui, catalog.as_deref());
+                ui.add_space(10.0);
+            }
         }
 
         let mut search = |ui: &mut egui::Ui, width: f32| {
@@ -569,20 +598,11 @@ impl LocalPlugins {
                         let category =
                             browse::category(&entry.id, self.entry_owner(entry).as_deref());
                         let author = entry_author(catalog, entry);
+                        // Search what is shown as well as the author's own words.
+                        let original = entry.presentation.as_ref().and_then(|details| details.description.as_deref()).unwrap_or_default();
                         let matches = browse::matches_query(
-                            &state.query,
-                            &entry.name,
-                            author,
-                            entry_description(entry),
-                            category,
-                        ) || (author != entry.author
-                            && browse::matches_query(
-                                &state.query,
-                                &entry.name,
-                                &entry.author,
-                                entry_description(entry),
-                                category,
-                            ));
+                            &state.query, market_english::english(&entry.name), author, &entry_description(entry), category,
+                        ) || browse::matches_query(&state.query, &entry.name, &entry.author, original, category);
                         matches.then(|| (entry, category, show_favorites && self.is_favorite(&entry.id)))
                     })
                     .collect()
@@ -593,13 +613,13 @@ impl LocalPlugins {
             self.favorites()
                 .iter()
                 .filter(|(id, name)| {
-                    let name = name.to_lowercase();
+                    let name = format!("{name} {}", market_english::english(name)).to_lowercase();
                     catalog
                         .as_ref()
                         .is_none_or(|catalog| !catalog.entries.iter().any(|entry| &entry.id == *id))
                         && query.split_whitespace().all(|term| name.contains(term))
                 })
-                .map(|(id, name)| (id.clone(), name.clone()))
+                .map(|(id, name)| (id.clone(), market_english::english(name).to_owned()))
                 .collect()
         } else {
             Vec::new()
@@ -1011,7 +1031,7 @@ impl LocalPlugins {
                         ui.spacing_mut().item_spacing.y = 4.0;
                         ui.horizontal(|ui| {
                             ui.spacing_mut().button_padding.x = 0.0;
-                            let title = egui::RichText::new(&entry.name).size(14.5).strong();
+                            let title = egui::RichText::new(market_english::english(&entry.name)).size(14.5).strong();
                             let badge_w = if entry.presentation.as_ref().is_some_and(|p| p.official || p.sample) { 64.0 } else { 0.0 };
                             ui.set_max_width(ui.available_width());
                             let name_w = (ui.available_width() - badge_w).max(40.0);
@@ -1019,7 +1039,7 @@ impl LocalPlugins {
                                 ui.set_max_width(name_w);
                                 if ui
                                     .add(egui::Button::new(title).frame(false).truncate())
-                                    .on_hover_text(&entry.name)
+                                    .on_hover_text(market_english::english(&entry.name))
                                     .clicked()
                                 {
                                     select_detail(ui, &entry.id);
@@ -1037,7 +1057,7 @@ impl LocalPlugins {
                             )
                             .on_hover_text(author);
                         });
-                        clamped_text(ui, entry_description(entry), 12.0, 1, muted_color(ui));
+                        clamped_text(ui, &entry_description(entry), 12.0, if crate::locale::is_english() { 3 } else { 1 }, muted_color(ui));
                         ui.separator();
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = 6.0;
@@ -1123,7 +1143,7 @@ impl LocalPlugins {
                             if let Some(package) =
                                 self.records.get(id).and_then(|record| record.package.as_ref())
                             {
-                                ui.heading(&package.manifest.name);
+                                ui.heading(package.manifest.title());
                                 ui.label(format!(
                                     "{} · v{}",
                                     package.manifest.author, package.manifest.version
@@ -1175,7 +1195,7 @@ impl LocalPlugins {
             }))
         };
         ui.horizontal_wrapped(|ui| {
-            ui.label(egui::RichText::new(&entry.name).size(19.0).strong());
+            ui.label(egui::RichText::new(market_english::english(&entry.name)).size(19.0).strong());
             entry_badge(ui, catalog, entry);
         });
         ui.horizontal_wrapped(|ui| {
@@ -1201,7 +1221,7 @@ impl LocalPlugins {
         ui.label(if is_material == Some(true)
             && entry.presentation.as_ref().and_then(|details| details.description.as_ref()).is_none()
         {
-            crate::tr!("为主岛应用 GPU 材质。", "Applies a GPU material to the main island.")
+            crate::tr!("为主岛应用 GPU 材质。", "Applies a GPU material to the main island.").into()
         } else {
             entry_description(entry)
         });

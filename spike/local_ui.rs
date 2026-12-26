@@ -399,7 +399,7 @@ fn clamped_text(ui: &mut egui::Ui, text: &str, size: f32, rows: usize, tint: Col
         width,
     );
     job.wrap.max_rows = rows;
-    job.wrap.break_anywhere = true;
+    job.wrap.break_anywhere = rows == 1 || !crate::locale::is_english();
     job.wrap.overflow_character = Some('…');
     let galley = ui.fonts(|fonts| fonts.layout_job(job));
     let height = ui.fonts(|fonts| fonts.row_height(&egui::FontId::proportional(size))) * rows as f32;
@@ -957,7 +957,7 @@ impl LocalPlugins {
             remove_control(ui, false);
             return;
         };
-        let version = format!("{} v{}", package.manifest.name, package.manifest.version);
+        let version = format!("{} v{}", package.manifest.title(), package.manifest.version);
         let mut toggle = false;
         let mut enhancement_toggle = false;
         let mut enhancement_update = false;
@@ -1087,7 +1087,7 @@ impl LocalPlugins {
         c.text(
             52.,
             145.,
-            &c.fit(&manifest.name, 11., W::Regular, 220.),
+            &c.fit(manifest.title(), 11., W::Regular, 220.),
             11.,
             W::Regular,
             theme::CYAN,
@@ -1209,7 +1209,7 @@ impl LocalPlugins {
             ui.set_max_width(280.0);
             ui.strong(crate::tr!("插件上新", "New plugins"));
             for entry in entries.iter().take(5) {
-                let name = &entry.name;
+                let name = market_english::english(&entry.name);
                 let author = &entry.author;
                 ui.label(crate::tr!("{name} · 作者 {author}", "{name} · by {author}";));
             }
@@ -1508,7 +1508,7 @@ impl LocalPlugins {
         let cover = package.cover.clone();
         let runtime_error = self.errors.get(id).cloned();
         let (name, author, version) = (
-            manifest.name.clone(),
+            manifest.title().to_owned(),
             manifest.author.clone(),
             manifest.version.clone(),
         );
@@ -1788,7 +1788,7 @@ impl LocalPlugins {
         };
         let manifest = &self.records[id].package.as_ref().unwrap().manifest;
         let preset = source_preset(manifest);
-        let name = &manifest.name;
+        let name = manifest.title();
         let grant = self.source_grant(id);
         let network = self.records[id].network().cloned();
         let same_scope = match (dialog.network.as_ref(), network.as_ref()) {
@@ -2048,7 +2048,7 @@ impl LocalPlugins {
             .records
             .get(&id)
             .and_then(|record| record.package.as_ref())
-            .map(|package| package.manifest.name.clone())
+            .map(|package| package.manifest.title().to_owned())
         else {
             self.pending = None;
             return;
@@ -2265,7 +2265,7 @@ impl LocalPlugins {
                 settings_apply_style(ui);
                 close = settings_modal_title(ui, crate::tr!("允许材质读取屏幕画面？", "Allow the material to capture the screen?"));
                 ui.add(
-                    egui::Label::new(egui::RichText::new(&package.manifest.name).strong()).wrap(),
+                    egui::Label::new(egui::RichText::new(package.manifest.title()).strong()).wrap(),
                 );
                 settings_hint(ui, capture_permission());
                 ui.add_space(8.0);
@@ -2299,7 +2299,7 @@ impl LocalPlugins {
             |id| {
                 material_name(
                     ui,
-                    &self.records[id].package.as_ref().unwrap().manifest.name,
+                    self.records[id].package.as_ref().unwrap().manifest.title(),
                     true,
                     active == Some(id),
                 )
@@ -2317,7 +2317,7 @@ impl LocalPlugins {
                             ui.selectable_value(
                                 &mut choice,
                                 Some(id.clone()),
-                                &package.manifest.name,
+                                package.manifest.title(),
                             );
                         }
                     }
@@ -2417,7 +2417,7 @@ impl LocalPlugins {
         self.records.iter().filter_map(|(id, record)| {
             let manifest = &record.package.as_ref()?.manifest;
             (record.enabled && standalone_settings_page(manifest))
-                .then_some((id.as_str(), manifest.name.as_str()))
+                .then_some((id.as_str(), manifest.title()))
         })
     }
 
@@ -2443,7 +2443,7 @@ impl LocalPlugins {
         if standalone_settings_page(manifest) {
             let on = !record.status_page_disabled;
             let switch_id = format!("{id}:status-page");
-            let title = crate::tr!("启用{}", "Enable {}"; manifest.name);
+            let title = crate::tr!("启用{}", "Enable {}"; manifest.title());
             let mut switched = false;
             settings_card(ui, |ui| {
                 switched = plugin_setting_switch_row(
@@ -2584,7 +2584,7 @@ impl LocalPlugins {
                     let header = ui.scope(|ui| {
                         let mut draw = |ui: &mut egui::Ui| {
                             ui.horizontal(|ui| {
-                                ui.strong(&self.records[&id].package.as_ref().unwrap().manifest.name);
+                                ui.strong(self.records[&id].package.as_ref().unwrap().manifest.title());
                                 plugin_tag(ui);
                                 if collapsible {
                                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

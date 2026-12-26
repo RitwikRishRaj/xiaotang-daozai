@@ -64,11 +64,11 @@ impl LocalPlugins {
                                     ui.scope(|ui| {
                                         ui.set_max_width((text_width - badge_width).max(28.0));
                                         let title =
-                                            egui::RichText::new(&entry.name).size(14.5).strong();
+                                            egui::RichText::new(market_english::english(&entry.name)).size(14.5).strong();
                                         if ui
                                             .add(egui::Button::new(title).frame(false).truncate())
                                             .on_hover_cursor(egui::CursorIcon::PointingHand)
-                                            .on_hover_text(&entry.name)
+                                            .on_hover_text(market_english::english(&entry.name))
                                             .clicked()
                                         {
                                             select_detail(ui, &entry.id);
@@ -92,9 +92,9 @@ impl LocalPlugins {
                                 .on_hover_text(author);
                                 clamped_text(
                                     ui,
-                                    entry_description(entry),
+                                    &entry_description(entry),
                                     12.0,
-                                    1,
+                                    if crate::locale::is_english() { 2 } else { 1 },
                                     muted_color(ui),
                                 );
                             },

@@ -796,7 +796,7 @@ impl LocalPlugins {
         package
             .manifest
             .has_surface(Surface::IslandPinned)
-            .then_some(package.manifest.name.as_str())
+            .then_some(package.manifest.title())
     }
 
     pub(super) fn set_pinned(&mut self, id: &str, enabled: bool) -> Result<()> {

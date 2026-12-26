@@ -28,7 +28,8 @@ const MANIFEST_LIMIT: u64 = 32 * 1024;
 const ZIP_LIMIT: u64 = 832 * 1024;
 const CANVAS_ZIP_LIMIT: u64 = ZIP_LIMIT + super::canvas_images::IMAGE_LIMIT + 32 * 1024;
 const FONT_ZIP_LIMIT: u64 = super::font_assets::PACKAGE_LIMIT + 32 * 1024;
-const CATALOG_LIMIT: u64 = 64 * 1024;
+/// 91 plugins already took 58 KiB in December 2026; a list over the limit would stop the whole market from loading.
+const CATALOG_LIMIT: u64 = 256 * 1024;
 const AVATAR_LIMIT: u64 = 64 * 1024;
 const PUBLICATIONS_FILE: &str = "catalog.json.published.json";
 const CATALOG_FORMAT: u32 = 1;

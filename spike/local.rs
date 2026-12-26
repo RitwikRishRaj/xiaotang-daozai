@@ -75,6 +75,8 @@ mod storage_backup;
 #[cfg(windows)]
 #[path = "wireless_match.rs"]
 mod wireless_match;
+#[path = "market_english.rs"]
+pub(crate) mod market_english;
 #[path = "local_ui.rs"]
 mod ui;
 pub(crate) use ui::{plugin_setting_switch_row, plugin_tag, sidebar_plugin_tag, SettingsNavigation};
@@ -596,6 +598,11 @@ fn valid_id(id: &str) -> bool {
         })
 }
 impl Manifest {
+    /// The name to show. `name` itself identifies the plugin and stays as its author wrote it.
+    fn title(&self) -> &str {
+        market_english::english(&self.name)
+    }
+
     fn has_settings(&self) -> bool {
         if !self.settings.is_empty() {
             return true;
@@ -1633,7 +1640,7 @@ impl Package {
                 .map_err(|error| invalid(&error.to_string()))?;
             if output.status.is_none() {
                 output.status = Some(serde_json::from_value(json!({
-                    "state": "idle", "label": self.manifest.name
+                    "state": "idle", "label": self.manifest.title()
                 }))?);
             }
             output.status.as_mut().unwrap().canvas = Some(Arc::new(canvas));
@@ -1849,6 +1856,7 @@ pub struct LocalPlugins {
 }
 impl LocalPlugins {
     pub fn open(dir: PathBuf) -> Self {
+        market_english::load(&dir);
         let mut s = Self {
             jobs: BTreeMap::new(),
             devtools: devtools::DevTools::default(),
@@ -3211,7 +3219,7 @@ impl LocalPlugins {
         self.quota.iter().filter_map(|(id, quota)| {
             let record = self.records.get(id).filter(|record| record.enabled)?;
             let package = record.package.as_ref()?;
-            Some((id.as_str(), package.manifest.name.as_str(), quota))
+            Some((id.as_str(), package.manifest.title(), quota))
         })
     }
 
@@ -3220,7 +3228,7 @@ impl LocalPlugins {
             if !self.live.contains(&Surface::WirelessDevices) { return None; }
             let record=self.records.get(id).filter(|record|record.enabled && !record.market_revoked && record.source_grant().is_some())?;
             let package=record.package.as_ref().filter(|package|package.manifest.has_surface(Surface::WirelessDevices))?;
-            Some((id.as_str(),package.manifest.name.as_str(),devices.as_slice()))
+            Some((id.as_str(),package.manifest.title(),devices.as_slice()))
         })
     }
 
@@ -3247,7 +3255,7 @@ impl LocalPlugins {
             }
             Some((
                 id.as_str(),
-                manifest.name.as_str(),
+                manifest.title(),
                 record.enabled,
                 self.status_page_owner_enabled(record, manifest),
             ))
@@ -3284,7 +3292,9 @@ impl LocalPlugins {
 
     pub(crate) fn status_title_accent(&self, id: &str) -> Option<(&str, Option<[u8; 3]>)> {
         let manifest = &self.records.get(id)?.package.as_ref()?.manifest;
-        let suffix = manifest.title_accent.as_deref()?;
+        let mut suffix = manifest.title_accent.as_deref()?;
+        // The accent marks the end of the Chinese name; in English, color the last word instead.
+        if manifest.title() != manifest.name { suffix = manifest.title().rsplit(' ').next()?; }
         let color = manifest.status_layout.as_ref().and_then(|layout| layout.style.accent_rgb());
         Some((suffix, color))
     }
@@ -3328,7 +3338,7 @@ impl LocalPlugins {
             }
             None => (None, StatusHealth::Waiting),
         };
-        Some((package.manifest.name.as_str(), snapshot, health))
+        Some((package.manifest.title(), snapshot, health))
     }
     pub fn has_card(&self) -> bool {
         !self.cards.is_empty()
