@@ -51,7 +51,7 @@ fn shot(h: &mut H, name: &str, clock: &str) {
     let mut raster = feature_raster_sized(w, height);
     for frame in 0..55 {
         h.t += 1.0 / 60.0;
-        let env = Env { t: h.t, clock: format!("{clock}:00"), today: TODAY.into(), date: "10月28日 周三".into(), cursor: h.cursor, ..Default::default() };
+        let env = Env { t: h.t, clock: format!("{clock}:00"), today: TODAY.into(), date: crate::clock_zone::date_label(10, 28, 3), cursor: h.cursor, ..Default::default() };
         let raw = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(w, height))), time: Some(h.t), focused: true,
             viewports: std::iter::once((egui::ViewportId::ROOT, egui::ViewportInfo { native_pixels_per_point: Some(2.0), ..Default::default() })).collect(), ..Default::default() };
         let output = h.ctx.run(raw, |ctx| { egui::CentralPanel::default().frame(egui::Frame::NONE).show(ctx, |ui| { h.app.frame(ui, win, &env); }); });

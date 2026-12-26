@@ -386,7 +386,6 @@ impl App {
                     let (mut job,map)=crate::lyrics_style::job(&line.text,font.clone(),ink,width,
                         |s|row.painter.layout_no_wrap(s.to_owned(),font.clone(),ink).size().x);
                     job.wrap.max_rows=3;
-                    job.wrap.break_anywhere=true;
                     let galley=row.painter.layout_job(job);
                     let y=64.0+distance*29.0-galley.size().y/(2.0*c.s);
                     crate::lyrics_style::draw(&row,row.pos(246.0,y),galley,&map,line,
@@ -398,7 +397,8 @@ impl App {
                 let text=crate::rtl_text::display_wrapped(&line.text,132.0*c.s,|s|row.painter.layout_no_wrap(s.to_owned(),font.clone(),ink).size().x).into_owned();
                 let mut job=egui::text::LayoutJob::simple(text,font,ink,132.0*c.s);
                 job.wrap.max_rows=if active {3}else{1};
-                job.wrap.break_anywhere=true;
+                // Multi-row lines wrap between words; Chinese still wraps between characters.
+                job.wrap.break_anywhere=!active;
                 let galley=row.painter.layout_job(job);
                 let y=64.0+distance*29.0-galley.size().y/(2.0*c.s);
                 row.painter.galley(row.pos(246.0,y),galley,ink);

@@ -2907,7 +2907,7 @@ impl App {
             let text=crate::rtl_text::display_wrapped(&text,wrap,|s|ctx.fonts(|fonts|fonts.layout_no_wrap(s.to_owned(),font.clone(),ink).size().x)).into_owned();
             let mut job=egui::text::LayoutJob::simple(text,font,ink,wrap);
             job.halign=egui::Align::Center;
-            job.wrap.break_anywhere=true;
+            job.wrap.break_anywhere=title;
             if title {job.wrap.max_rows=1;}
             ctx.fonts(|fonts|fonts.layout_job(job))
         };
@@ -2918,7 +2918,6 @@ impl App {
             let (mut job,mut map)=crate::lyrics_style::job(text,font.clone(),ink,max,|s|
                 ctx.fonts(|fonts|fonts.layout_no_wrap(s.to_owned(),font.clone(),ink).size().x));
             job.halign=egui::Align::Center;
-            job.wrap.break_anywhere=true;
             let mut galley=ctx.fonts(|fonts|fonts.layout_job(job));
             if galley.rows.len()>1 {
                 let lyrics=self.ly.lyrics.as_ref().unwrap();
