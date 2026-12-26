@@ -393,7 +393,7 @@ fn run(
     let mut session = Session::default();
     let mut next_list = Instant::now();
     let init = session.query(Query::Initialize, "initialize", json!({
-        "clientInfo":{"name":"daozai_shared_session","title":"岛仔","version":env!("CARGO_PKG_VERSION")},
+        "clientInfo":{"name":"daozai_shared_session","title":crate::tr!("岛仔", "Daozai"),"version":env!("CARGO_PKG_VERSION")},
         "capabilities":{"experimentalApi":true,"requiredHumanApproval":true},
     }), next_list);
     if send(socket, init).is_err() {
@@ -574,7 +574,7 @@ impl Session {
                 .get_mut(&id)
                 .filter(|request| request.submitted_at.is_some())
             {
-                request.reject("Codex 没有接受这次操作，请回到会话确认。");
+                request.reject(crate::tr!("Codex 没有接受这次操作，请回到会话确认。", "Codex didn't accept this action. Check it in the session."));
                 self.dirty = true;
             }
         }
@@ -645,7 +645,7 @@ impl Session {
                     ) =>
             {
                 (
-                    "命令审批",
+                    crate::tr!("命令审批", "Command approval"),
                     command_approval(params),
                     Some(ApprovalKind::Command),
                     None,
@@ -661,7 +661,7 @@ impl Session {
                     self.patches
                         .get(&(thread_id.clone(), turn_id.clone(), item_id.clone()));
                 (
-                    "文件改动审批",
+                    crate::tr!("文件改动审批", "File change approval"),
                     file_approval(patch, grant_root, decision_available(params, "decline")),
                     Some(ApprovalKind::File),
                     Some(item_id),
@@ -669,7 +669,7 @@ impl Session {
                 )
             }
             "item/permissions/requestApproval" => (
-                "权限审批",
+                crate::tr!("权限审批", "Permission approval"),
                 permissions_approval(params),
                 Some(ApprovalKind::Permissions),
                 None,
@@ -680,7 +680,7 @@ impl Session {
                     return Ok(());
                 };
                 (
-                    "等待回答",
+                    crate::tr!("等待回答", "Waiting for your answer"),
                     RequestKind::Questions(questions),
                     None,
                     None,
@@ -867,7 +867,7 @@ impl Session {
                 .submitted_at
                 .is_some_and(|sent| now.saturating_duration_since(sent) >= RESPONSE_TIMEOUT)
             {
-                request.reject("Codex 尚未确认结果，请回到会话查看。");
+                request.reject(crate::tr!("Codex 尚未确认结果，请回到会话查看。", "Codex hasn't confirmed the result. Check it in the session."));
                 self.dirty = true;
             }
         }
@@ -933,9 +933,9 @@ fn command_approval(params: &Value) -> RequestKind {
     let complete = command
         .zip(cwd.as_deref())
         .map(|(command, cwd)| {
-            let mut details = format!("目录　{cwd}\n命令\n{command}");
+            let mut details = crate::tr!("目录　{cwd}\n命令\n{command}", "Folder  {cwd}\nCommand\n{command}";);
             if let Some(reason) = reason {
-                details.push_str(&format!("\n原因　{reason}"));
+                details.push_str(&crate::tr!("\n原因　{reason}", "\nReason  {reason}";));
             }
             details
         })
@@ -944,9 +944,9 @@ fn command_approval(params: &Value) -> RequestKind {
         && params["additionalPermissions"].is_null()
         && params["kind"] != "writeStdin";
     let can_approve = simple && complete.is_some() && decision_available(params, "accept");
-    let mut details = complete.unwrap_or_else(|| "此请求的命令或工作目录无法完整显示。".into());
+    let mut details = complete.unwrap_or_else(|| crate::tr!("此请求的命令或工作目录无法完整显示。", "This request's command or folder can't be shown in full.").into());
     if !simple {
-        details.push_str("\n此请求另有权限或授权范围，请在 Codex 查看完整内容。");
+        details.push_str(crate::tr!("\n此请求另有权限或授权范围，请在 Codex 查看完整内容。", "\nThis request also asks for other permissions. See the full request in Codex."));
     }
     RequestKind::Approval {
         details,
@@ -959,9 +959,9 @@ fn file_approval(patch: Option<&String>, grant_root: bool, can_deny: bool) -> Re
     let can_approve = patch.is_some() && !grant_root;
     let mut details = patch
         .cloned()
-        .unwrap_or_else(|| "尚无可完整展示的文件改动。".into());
+        .unwrap_or_else(|| crate::tr!("尚无可完整展示的文件改动。", "There are no file changes that can be shown in full yet.").into());
     if grant_root {
-        details.push_str("\n此请求还涉及目录授权，请在 Codex 查看完整内容。");
+        details.push_str(crate::tr!("\n此请求还涉及目录授权，请在 Codex 查看完整内容。", "\nThis request also asks for folder access. See the full request in Codex."));
     }
     RequestKind::Approval {
         details,
@@ -978,9 +978,9 @@ fn format_patch(changes: &Value) -> Option<String> {
     for change in changes {
         let path = readable_line(&change["path"], 512)?;
         let kind = match change["kind"]["type"].as_str()? {
-            "add" => "新增",
-            "delete" => "删除",
-            "update" => "修改",
+            "add" => crate::tr!("新增", "Add"),
+            "delete" => crate::tr!("删除", "Delete"),
+            "update" => crate::tr!("修改", "Change"),
             _ => return None,
         };
         let diff = change["diff"]
@@ -989,7 +989,7 @@ fn format_patch(changes: &Value) -> Option<String> {
         if !text.is_empty() {
             text.push_str("\n\n");
         }
-        text.push_str(&format!("{kind}　{path}"));
+        text.push_str(&crate::tr!("{kind}　{path}", "{kind}  {path}";));
         let move_to = &change["kind"]["move_path"];
         if !move_to.is_null() {
             text.push_str(&format!(" → {}", readable_line(move_to, 512)?));
@@ -1007,12 +1007,12 @@ fn permissions_approval(params: &Value) -> RequestKind {
     let permissions = serde_json::to_string_pretty(&params["permissions"])
         .ok()
         .filter(|permissions| permissions != "null" && readable(permissions, 2048, true));
-    let mut details = String::from("权限范围请在 Codex 核对。岛仔可拒绝本次请求。");
+    let mut details = String::from(crate::tr!("权限范围请在 Codex 核对。岛仔可拒绝本次请求。", "Check the permissions in Codex. You can deny this request from Daozai."));
     if let Some(reason) = reason {
-        details.push_str(&format!("\n原因　{reason}"));
+        details.push_str(&crate::tr!("\n原因　{reason}", "\nReason  {reason}";));
     }
     if let Some(permissions) = permissions {
-        details.push_str(&format!("\n请求范围\n{permissions}"));
+        details.push_str(&crate::tr!("\n请求范围\n{permissions}", "\nRequested access\n{permissions}";));
     }
     RequestKind::Approval {
         details,
@@ -1055,7 +1055,7 @@ fn questions(payload: &Value) -> Option<Vec<Question>> {
                             if !readable(description, 320, true) {
                                 return None;
                             }
-                            prompt.push_str(&format!("\n{label}　{description}"));
+                            prompt.push_str(&crate::tr!("\n{label}　{description}", "\n{label}  {description}";));
                         }
                         Some(label)
                     })

@@ -11,8 +11,8 @@ use url::{Host, Url};
 
 const MAX_BYTES: u64 = 128 * 1024;
 const HTTP_TIMEOUT: Duration = Duration::from_secs(2);
-const FILE_ERROR: &str = "请选择普通的本地文件。网络路径和重解析点不受支持";
-const URL_ERROR: &str = "请输入 http://127.0.0.1、http://[::1] 或 http://localhost 的完整接口地址";
+fn file_error() -> &'static str { crate::tr!("请选择普通的本地文件。网络路径和重解析点不受支持", "Choose a regular local file. Network paths and links aren't supported") }
+fn url_error() -> &'static str { crate::tr!("请输入 http://127.0.0.1、http://[::1] 或 http://localhost 的完整接口地址", "Enter a full address starting with http://127.0.0.1, http://[::1] or http://localhost") }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum SourceKind {
@@ -56,10 +56,10 @@ impl SourceGrant {
             Self::File(path) => read_file(path, cancelled),
             Self::Loopback(address) => read_http(address, None, cancelled),
             #[cfg(windows)]
-            Self::LoopbackActions { .. } => Err(io::Error::other("动作数据源须由宿主读取")),
+            Self::LoopbackActions { .. } => Err(io::Error::other(crate::tr!("动作数据源须由宿主读取", "Action sources must be read by Daozai"))),
             #[cfg(windows)]
             Self::Https { .. } | Self::HttpsPrivate { .. } | Self::HttpsPost { .. } | Self::HttpsSources { .. } =>
-                Err(io::Error::other("HTTPS 数据源缺少网络配置")),
+                Err(io::Error::other(crate::tr!("HTTPS 数据源缺少网络配置", "The HTTPS source has no network settings"))),
         }
     }
 }
@@ -67,11 +67,11 @@ impl SourceGrant {
 pub(super) fn grant_file(path: &Path) -> Result<SourceGrant, String> {
     is_file_path(path)
         .then(|| SourceGrant::File(path.to_path_buf()))
-        .ok_or_else(|| FILE_ERROR.into())
+        .ok_or_else(|| file_error().into())
 }
 
 pub(super) fn grant_url(raw: &str) -> Result<SourceGrant, String> {
-    let (url, _) = loopback_url(raw.trim()).ok_or_else(|| URL_ERROR.to_owned())?;
+    let (url, _) = loopback_url(raw.trim()).ok_or_else(|| url_error().to_owned())?;
     Ok(SourceGrant::Loopback(url.into()))
 }
 
@@ -109,7 +109,7 @@ pub(super) fn loopback_url(raw: &str) -> Option<(Url, Vec<SocketAddr>)> {
 }
 
 pub(super) fn read_http(raw: &str, token: Option<&str>, cancelled: &AtomicBool) -> io::Result<String> {
-    let (url, addresses) = loopback_url(raw).ok_or_else(|| io::Error::other(URL_ERROR))?;
+    let (url, addresses) = loopback_url(raw).ok_or_else(|| io::Error::other(url_error()))?;
     let agent = ureq::AgentBuilder::new()
         .try_proxy_from_env(false)
         .redirects(0)
@@ -124,21 +124,21 @@ pub(super) fn read_http(raw: &str, token: Option<&str>, cancelled: &AtomicBool) 
     let authorization = token.map(|value| format!("Bearer {value}"));
     if let Some(value) = &authorization { request = request.set_sensitive("Authorization", value); }
     let response = request.call()
-        .map_err(|_| io::Error::other("本机数据源无法读取"))?;
+        .map_err(|_| io::Error::other(crate::tr!("本机数据源无法读取", "Couldn't read the local source")))?;
     if !(200..300).contains(&response.status()) {
-        return Err(io::Error::other("本机数据源没有直接返回数据"));
+        return Err(io::Error::other(crate::tr!("本机数据源没有直接返回数据", "The local source didn't return data directly")));
     }
     let text = read_text(response.into_reader(), cancelled, MAX_BYTES)?;
     #[cfg(windows)]
     if token.is_some_and(|token| super::source_https::contains_secret(&text, token)) {
-        return Err(io::Error::other("本机数据源返回了配对凭据"));
+        return Err(io::Error::other(crate::tr!("本机数据源返回了配对凭据", "The local source returned the pairing credential")));
     }
     Ok(text)
 }
 
 pub(super) fn check_cancelled(cancelled: &AtomicBool) -> io::Result<()> {
     if cancelled.load(Ordering::Acquire) {
-        return Err(io::Error::new(io::ErrorKind::Interrupted, "读取已取消"));
+        return Err(io::Error::new(io::ErrorKind::Interrupted, crate::tr!("读取已取消", "Reading was canceled")));
     }
     Ok(())
 }
@@ -146,7 +146,7 @@ pub(super) fn check_cancelled(cancelled: &AtomicBool) -> io::Result<()> {
 pub(super) fn read_text(reader: impl Read, cancelled: &AtomicBool, limit: u64) -> io::Result<String> {
     let bytes = read_bytes(reader, cancelled, limit)?;
     let mut text =
-        String::from_utf8(bytes).map_err(|_| io::Error::other("数据源必须使用 UTF-8"))?;
+        String::from_utf8(bytes).map_err(|_| io::Error::other(crate::tr!("数据源必须使用 UTF-8", "The source must use UTF-8")))?;
     if text.starts_with('\u{feff}') {
         text.drain(..'\u{feff}'.len_utf8());
     }
@@ -167,7 +167,7 @@ fn read_bytes(reader: impl Read, cancelled: &AtomicBool, limit: u64) -> io::Resu
         bytes.extend_from_slice(&buf[..count]);
     }
     if bytes.len() as u64 > limit {
-        return Err(io::Error::other(format!("数据源超过 {} KiB", limit / 1024)));
+        return Err(io::Error::other(crate::tr!("数据源超过 {} KiB", "The source is over {} KiB"; limit / 1024)));
     }
     check_cancelled(cancelled)?;
     Ok(bytes)
@@ -227,7 +227,7 @@ pub(super) fn open_local_file(path: &Path, cancelled: &AtomicBool) -> io::Result
         },
     };
 
-    let invalid = || io::Error::other(FILE_ERROR);
+    let invalid = || io::Error::other(file_error());
     if !is_file_path(path) {
         return Err(invalid());
     }
@@ -285,7 +285,7 @@ fn is_file_path(_: &Path) -> bool {
 
 #[cfg(not(windows))]
 fn read_file(_: &Path, _: &AtomicBool) -> io::Result<String> {
-    Err(io::Error::other(FILE_ERROR))
+    Err(io::Error::other(file_error()))
 }
 
 #[cfg(test)]

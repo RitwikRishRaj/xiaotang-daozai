@@ -45,7 +45,7 @@ pub(super) fn with_changes(id: &str, changes: &Changes, commit: impl FnOnce() ->
             }
         }
         if let Some(err) = restore_error {
-            return Err(fail(&format!("{error}。恢复原凭据时出错：{err}")));
+            return Err(fail(&crate::tr!("{error}。恢复原凭据时出错：{err}", "{error}. Restoring the old credential also failed: {err}";)));
         }
         return Err(error);
     }
@@ -65,9 +65,9 @@ impl LocalPlugins {
 
     pub(super) fn set_source_secrets(&mut self, id: &str, grant: Option<SourceGrant>, mut changes: Changes) -> Result<()> {
         let mut record = self.installed(id)?;
-        let kind = record.source_kind().ok_or_else(|| fail("此插件未声明数据源"))?;
+        let kind = record.source_kind().ok_or_else(|| fail(crate::tr!("此插件未声明数据源", "This plugin doesn't declare a data source")))?;
         if grant.as_ref().is_some_and(|grant| grant.kind() != kind) {
-            return Err(fail("数据源类型与插件申请不一致"));
+            return Err(fail(crate::tr!("数据源类型与插件申请不一致", "The source type doesn't match what the plugin asked for")));
         }
         let scope_changed = record.source_grant != grant;
         if grant.is_none() {
@@ -75,30 +75,30 @@ impl LocalPlugins {
         } else if let Some(SourceGrant::LoopbackActions { url, sources, bearer }) = &grant {
             let manifest = &record.package.as_ref().unwrap().manifest;
             if sources != &manifest.write_sources || *bearer != manifest.loopback_bearer || source_read::loopback_url(url).is_none() {
-                return Err(fail("本机动作授权与插件声明不一致"));
+                return Err(fail(crate::tr!("本机动作授权与插件声明不一致", "The local action approval doesn't match the plugin")));
             }
             if *bearer {
                 if changes.len() != 1 || !changes.get(source_write::SECRET_SLOT).and_then(Option::as_deref)
                     .is_some_and(source_write::valid_token)
                 {
-                    return Err(fail("请输入有效的本机配对凭据"));
+                    return Err(fail(crate::tr!("请输入有效的本机配对凭据", "Enter a valid local pairing credential")));
                 }
             } else if !changes.is_empty() {
-                return Err(fail("此本机动作未声明凭据"));
+                return Err(fail(crate::tr!("此本机动作未声明凭据", "This local action doesn't declare a credential")));
             }
         } else if kind == SourceKind::Https {
             let network = record.network().filter(|network| network.accepts(grant.as_ref().unwrap()))
-                .ok_or_else(|| fail("授权范围与插件的 HTTPS 数据源声明不一致"))?;
+                .ok_or_else(|| fail(crate::tr!("授权范围与插件的 HTTPS 数据源声明不一致", "The approval doesn't match the plugin's HTTPS sources")))?;
             if network.credential.is_some() && changes.get("").and_then(Option::as_ref).is_none() {
                 let same_destination = matches!(&grant, Some(SourceGrant::Https { url } | SourceGrant::HttpsPost { url })
                     if network.same_user_destination(record.source_grant(), url));
                 if !same_destination || changes.contains_key("") || load_secret(id)?.is_none() {
-                    return Err(fail("请输入数据源密钥"));
+                    return Err(fail(crate::tr!("请输入数据源密钥", "Enter the data source key")));
                 }
             }
             for (slot, value) in &changes {
                 let (_, credential) = network.credential_slots().find(|(name, _)| *name == slot.as_str())
-                    .ok_or_else(|| fail("此插件未声明该数据源凭据"))?;
+                    .ok_or_else(|| fail(crate::tr!("此插件未声明该数据源凭据", "This plugin doesn't declare that credential")))?;
                 if let Some(value) = value {
                     credential.header_value(value)?;
                 }
@@ -110,7 +110,7 @@ impl LocalPlugins {
                 }
             }
         } else if !changes.is_empty() {
-            return Err(fail("此数据源不支持网络凭据"));
+            return Err(fail(crate::tr!("此数据源不支持网络凭据", "This source doesn't support network credentials")));
         }
         with_changes(id, &changes, || {
             if scope_changed {

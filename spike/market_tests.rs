@@ -357,6 +357,21 @@ fn market_validates_settings_info_sources_when_packing_and_loading() -> Result<(
 }
 
 #[test]
+fn english_author_template_is_in_english_and_runs() -> Result<()> {
+    let fixture = Fixture::new()?;
+    crate::locale::set(crate::locale::Language::English);
+    let made = create_template(&fixture.0, "alex.payday", "My countdown", "Alex").and_then(|path| Ok((validate_project(&path)?, path)));
+    crate::locale::set(crate::locale::Language::Chinese);
+    let (report, path) = made?;
+    assert_eq!(report, "alex.payday v1.0.0 passed the check");
+    for file in ["plugin.json", "main.js"] {
+        let text = fs::read_to_string(path.with_file_name(file))?;
+        assert!(!text.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)), "{file} still has Chinese:\n{text}");
+    }
+    Ok(())
+}
+
+#[test]
 fn market_author_template_is_valid_and_preserves_existing_files() -> Result<()> {
     let fixture = Fixture::new()?;
     assert!(create_template(&fixture.0, "../escape", "发薪倒计时", "小明").is_err());

@@ -70,14 +70,14 @@ fn glm_error(v:&Value,http:Option<u16>)->(String,u64){
         Some(429|1302)=>(crate::tr!("GLM 额度查询过于频繁，请稍后重试", "GLM quota checks too frequent; try again later"),180),
         Some(1305)=>(crate::tr!("GLM 服务当前繁忙，请稍后重试", "GLM service is busy; try again later"),180),
         Some(1308|1310|1316..=1321)=>(crate::tr!("GLM 当前套餐额度已用尽，请在控制台查看恢复时间", "GLM plan quota used up; see the reset time in the console"),180),
-        _ if ["不存在coding plan","不存在 coding plan","no coding plan","coding plan not found","未开通coding plan","套餐不存在"].iter().any(|s|reason.contains(s))=>("GLM 未查询到有效的 Coding Plan，请确认套餐已开通并使用套餐 Key",60),
+        _ if ["不存在coding plan","不存在 coding plan","no coding plan","coding plan not found","未开通coding plan","套餐不存在"].iter().any(|s|reason.contains(s))=>(crate::tr!("GLM 未查询到有效的 Coding Plan，请确认套餐已开通并使用套餐 Key", "No active GLM Coding Plan was found. Check that the plan is active and that you used its key"),60),
         _ if reason.contains("token expired")||reason.contains("invalid api key")=>(crate::tr!("GLM 密钥无效或已过期，请重新获取套餐 Key 并核对所选地区", "GLM key invalid or expired; get a new plan key and check the selected region"),0),
         _=>return match http{
             Some(401)=>(crate::tr!("GLM 密钥认证失败，请核对 Key、有效期及所选地区", "GLM key authentication failed; check the key, its validity and the selected region").into(),0),
             Some(403)=>(crate::tr!("GLM 额度查询被拒绝（403），请检查账号权限、地区和网络访问情况", "GLM quota check refused (403); check account permissions, region and network access").into(),60),
             Some(429)=>(crate::tr!("GLM 额度查询过于频繁，请稍后重试", "GLM quota checks too frequent; try again later").into(),180),
             Some(status)=>(crate::tr!("GLM 额度服务暂不可用（HTTP {status}），请稍后重试", "GLM quota service unavailable (HTTP {status}); try again later";),30),
-            None=>match code.filter(|c|*c<10000){Some(code)=>(format!("GLM 额度查询失败（业务码 {code}），请到所选地区控制台核对套餐状态"),30),None=>(crate::tr!("GLM 额度查询失败，请到所选地区控制台核对套餐 Key 和套餐状态", "GLM quota check failed; check the plan key and plan status in the console for the selected region").into(),30)},
+            None=>match code.filter(|c|*c<10000){Some(code)=>(crate::tr!("GLM 额度查询失败（业务码 {code}），请到所选地区控制台核对套餐状态", "The GLM quota check failed (code {code}). Check your plan in the console for your region";),30),None=>(crate::tr!("GLM 额度查询失败，请到所选地区控制台核对套餐 Key 和套餐状态", "GLM quota check failed; check the plan key and plan status in the console for the selected region").into(),30)},
         },
     };(message.into(),retry)
 }

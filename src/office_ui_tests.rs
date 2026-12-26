@@ -1196,6 +1196,7 @@ fn english_workbench_gallery() {
     let mut h = office();
     crate::locale::set(crate::locale::Language::English);
     h.app.settings.clipboard_history = true;
+    h.app.settings.clock_12h = std::env::var_os("DAOZAI_PREVIEW_12H").is_some();
     h.app.todos.items = vec![todo("Submit quarterly budget", Some("2026-10-28 11:30")), todo("Reply to Priya about the contract", Some("2026-10-27 17:00")), todo("Book Friday's meeting room", None)];
     h.app.calendar.local = vec![event("Stand-up", TODAY, "09:00", "09:15", None), event("Product review", TODAY, "09:30", "10:15", Some("https://meet.google.com/abc-defg-hij")),
         event("Sprint planning", TODAY, "10:20", "11:00", Some("https://zoom.us/j/123456789")), event("Design sync", "2026-10-29", "10:00", "10:30", None)];

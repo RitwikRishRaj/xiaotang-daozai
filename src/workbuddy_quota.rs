@@ -55,7 +55,7 @@ pub fn forget(account:&Account){
 const SUMMARY:&str="/billing/meter/get-user-resource-summary";
 enum Failure { Transport, Expired, Message(String) }
 impl Failure {
-    fn message(self)->String{match self{Self::Transport=>"暂时无法连接 WorkBuddy 官网".into(),Self::Expired=>"官网登录已过期，请重新连接 WorkBuddy".into(),Self::Message(s)=>s}}
+    fn message(self)->String{match self{Self::Transport=>crate::tr!("暂时无法连接 WorkBuddy 官网", "Couldn't connect to WorkBuddy").into(),Self::Expired=>crate::tr!("官网登录已过期，请重新连接 WorkBuddy", "Your WorkBuddy sign-in expired. Please reconnect").into(),Self::Message(s)=>s}}
 }
 fn api(agent:&ureq::Agent,session:&Session,path:&str)->Result<Value,Failure>{
     let url=format!("{}{path}",session.origin);

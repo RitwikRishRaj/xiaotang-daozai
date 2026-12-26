@@ -131,7 +131,7 @@ pub(crate) fn calendar_today(env: &Env) -> NaiveDate {
 fn event_time(event: &mail::Meeting, day: NaiveDate) -> String {
     if event.all_day {crate::tr!("全天", "All day").into()}
     else if event_day(event)!=Some(day) {crate::tr!("跨天", "Multi-day").into()}
-    else {chrono::DateTime::from_timestamp(event.start,0).unwrap().with_timezone(&chrono::Local).format("%H:%M").to_string()}
+    else {crate::locale::clock(&chrono::DateTime::from_timestamp(event.start,0).unwrap().with_timezone(&chrono::Local).format("%H:%M").to_string())}
 }
 
 pub(crate) fn calendar_now(env:&Env)->i64{
@@ -383,7 +383,7 @@ impl App {
     }
 
     fn draw_calendar_sync(&mut self, c: &Card, muted: Color32) {
-        let status=if self.calendar.view.loading{crate::tr!("同步中", "Syncing").to_string()}else if !self.calendar.view.error.is_empty(){crate::tr!("重试同步", "Retry sync").to_string()}else if !self.calendar.view.warning.is_empty(){crate::tr!("部分同步", "Partial sync").to_string()}else {let at=self.calendar.feeds.iter().map(|feed|feed.last_sync.as_str()).max().unwrap_or(&self.calendar.last_sync);if at.is_empty(){"".into()}else{crate::tr!("{time} 更新", "Updated {time}"; time=at.split_whitespace().last().unwrap_or(""))}};
+        let status=if self.calendar.view.loading{crate::tr!("同步中", "Syncing").to_string()}else if !self.calendar.view.error.is_empty(){crate::tr!("重试同步", "Retry sync").to_string()}else if !self.calendar.view.warning.is_empty(){crate::tr!("部分同步", "Partial sync").to_string()}else {let at=self.calendar.feeds.iter().map(|feed|feed.last_sync.as_str()).max().unwrap_or(&self.calendar.last_sync);if at.is_empty(){"".into()}else{crate::tr!("{time} 更新", "Updated {time}"; time=crate::locale::clock(at.split_whitespace().last().unwrap_or("")))}};
         c.text(376.0,44.0,&status,7.4,W::Regular,muted,H::Right);
         let sync_hint=if !self.calendar.view.error.is_empty(){self.calendar.view.error.as_str()}else if !self.calendar.view.warning.is_empty(){self.calendar.view.warning.as_str()}else{crate::tr!("同步这个月份", "Sync this month")};
         if !self.calendar_configs().is_empty() && !self.calendar.view.loading && c.hit(326.0,33.0,52.0,15.0,"calendar-sync").on_hover_text(sync_hint).clicked(){self.request_calendar_month(true);}
@@ -550,7 +550,7 @@ impl App {
                 c.fill(366.0-width,60.0,width,14.0,7.0,if ended{theme::BTN}else{Color32::from_rgb(28,48,68)});
                 c.centered_text(366.0-width/2.0,67.0,&status,7.5,W::Semibold,if ended{muted}else{accent},H::Center);
                 if let Some(end)=event.end.and_then(|end|chrono::DateTime::from_timestamp(end,0)).map(|end|end.with_timezone(&chrono::Local)) {
-                    let label=if event.all_day {crate::tr!("截至 {date}", "Through {date}"; date=(end-chrono::Duration::seconds(1)).format(crate::tr!("%m-%d", "%b %-d")))}else{crate::tr!("{date} 结束", "Ends {date}"; date=end.format(if end.date_naive()==day{"%H:%M"}else{crate::tr!("%m-%d %H:%M", "%b %-d %H:%M")}))};
+                    let label=if event.all_day {crate::tr!("截至 {date}", "Through {date}"; date=(end-chrono::Duration::seconds(1)).format(crate::tr!("%m-%d", "%b %-d")))}else{crate::tr!("{date} 结束", "Ends {date}"; date=crate::locale::clock(&end.format(if end.date_naive()==day{"%H:%M"}else{crate::tr!("%m-%d %H:%M", "%b %-d %H:%M")}).to_string()))};
                     c.centered_text(168.0,110.0,&label,8.4,W::Regular,muted,H::Left);
                 }
                 if let Some((link,service)) = entry.join.filter(|_|!ended).and_then(|link|Some((link,crate::meeting_link::service(link)?))) {
@@ -594,7 +594,7 @@ impl App {
                 paint::close(c,366.0,cy,3.0,if button.hovered(){theme::WHITE}else{muted});
                 if button.clicked(){ignored=Some(event.clone());}
             }
-            if hit.on_hover_text(format!("{}\n{}\n{}",event.title,event.at,sources)).clicked(){clicked=Some((date,key));}
+            if hit.on_hover_text(format!("{}\n{}\n{}",event.title,crate::locale::clock(&event.at),sources)).clicked(){clicked=Some((date,key));}
         }
         if remaining_count>day_rows {c.text(376.0,floor,&crate::tr!("列表 {start}–{end} / {remaining_count}", "List {start}–{end} / {remaining_count}"; start=first+1,end=(first+day_rows).min(remaining_count)),7.0,W::Regular,muted,H::Right);}
         self.calendar.view.first=first;
@@ -667,7 +667,7 @@ impl App {
             source_icon(c,entry.sources[0],174.0,cy-6.5,13.0);
             c.centered_text(194.0,cy,&c.fit(&event.title,10.5,W::Semibold,172.0),10.5,W::Semibold,if ended{muted}else{theme::WHITE},H::Left);
             let sources=entry.sources.iter().map(|source|source.label()).collect::<Vec<_>>().join(" · ");
-            if row.on_hover_text(format!("{}\n{}\n{}",event.title,event.at,sources)).clicked(){
+            if row.on_hover_text(format!("{}\n{}\n{}",event.title,crate::locale::clock(&event.at),sources)).clicked(){
                 selected=Some((*day,key,ended));
             }
         }

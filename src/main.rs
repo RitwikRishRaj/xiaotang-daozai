@@ -2026,7 +2026,7 @@ impl RendererWatch {
         if !self.monitor_mismatch(island,owns_display,other_adapter)
             || !diagnostics::display_adapter_restart_allowed() {return None;}
         self.done=true;
-        Some(format!("岛所在的屏幕改由另一块显卡驱动（当前 {}），重启以换用该显卡",state.adapter.get_info().name))
+        Some(daozai::tr!("岛所在的屏幕改由另一块显卡驱动（当前 {}），重启以换用该显卡", "the island's screen moved to another graphics card (now using {})",state.adapter.get_info().name))
     }
 }
 
@@ -2076,7 +2076,7 @@ fn request_material_restart(app: &mut App, ctx: &egui::Context, fallback: bool) 
 #[cfg(all(windows, feature = "sdk-js", feature = "sdk-material"))]
 fn persist_material_failure(app: &mut App) {
     if let Err(error) = app.deactivate_material() {
-        daozai::material::Runtime::report_failure(&format!("无法保存材质停用状态：{error}"));
+        daozai::material::Runtime::report_failure(&daozai::tr!("无法保存材质停用状态：{error}", "Couldn't save that the material was turned off: {error}";));
     }
 }
 
@@ -2099,7 +2099,7 @@ fn run() -> eframe::Result<()> {
     #[cfg(windows)]
     if !profiling_island() && !daozai::tray::single_instance() {
         if !daozai::tray::activate_existing(std::env::args().any(|arg|arg=="--calendar")) {
-            diagnostics::report("岛仔已在运行，但暂时无法打开窗口。\n请稍后重试；若仍无法打开，请在任务管理器的“详细信息”中结束 daozai.exe 后重试。", "已有实例可能正在启动或已无响应。请稍后重试；若仍无法打开，请在任务管理器的“详细信息”中结束 daozai.exe，再重新启动。");
+            diagnostics::report(daozai::tr!("岛仔已在运行，但暂时无法打开窗口。\n请稍后重试；若仍无法打开，请在任务管理器的“详细信息”中结束 daozai.exe 后重试。", "Daozai is already running, but its window can't be opened right now.\nTry again in a moment. If that doesn't help, end daozai.exe under Details in Task Manager and start it again."), daozai::tr!("已有实例可能正在启动或已无响应。请稍后重试；若仍无法打开，请在任务管理器的“详细信息”中结束 daozai.exe，再重新启动。", "The running copy may still be starting, or it has stopped responding."));
         }
         return Ok(());
     }
@@ -2107,7 +2107,7 @@ fn run() -> eframe::Result<()> {
     if !profiling_island(){std::thread::spawn(daozai::record_install_size);}
     diagnostics::startup("初始化图形窗口");
     let viewport = egui::ViewportBuilder::default()
-        .with_title("岛仔").with_icon(daozai::theme::app_icon())
+        .with_title("Daozai").with_icon(daozai::theme::app_icon())
         .with_inner_size([app::CANVAS_W, app::WIN_H])
         .with_decorations(false)
         .with_transparent(true)
@@ -2118,7 +2118,7 @@ fn run() -> eframe::Result<()> {
         .with_visible(false);
     let opts = eframe::NativeOptions { viewport, vsync: !cfg!(windows), ..Default::default() };
     graphics::run(opts,|opts|{
-        let result=eframe::run_native("岛仔",opts,Box::new(|cc|Ok(Box::new(Shell::new(cc)))));
+        let result=eframe::run_native("Daozai",opts,Box::new(|cc|Ok(Box::new(Shell::new(cc)))));
         #[cfg(all(windows, feature = "sdk-material"))]
         if daozai::material::report_run_failure(&result) {
             #[cfg(feature = "sdk-js")]
@@ -2128,7 +2128,7 @@ fn run() -> eframe::Result<()> {
                 use daozai::sdk_spike::LocalPlugins;
                 let mut plugins = LocalPlugins::open(daozai::model::config_dir().join("local-plugins"));
                 if let Err(error) = plugins.activate_material(None, false) {
-                    daozai::material::Runtime::report_failure(&format!("无法保存材质停用状态：{error}"));
+                    daozai::material::Runtime::report_failure(&daozai::tr!("无法保存材质停用状态：{error}", "Couldn't save that the material was turned off: {error}";));
                 }
             }
             if replace_material_window(true) { return Ok(()); }

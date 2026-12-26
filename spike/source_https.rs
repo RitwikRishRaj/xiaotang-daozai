@@ -23,8 +23,8 @@ const EXCHANGE_LIMIT: u64 = 32 * 1024;
 const EXCHANGE_TTL_MAX: u64 = 7 * 86400;
 const EXCHANGE_RETRY: Duration = Duration::from_secs(60);
 const TIMEOUT: Duration = Duration::from_secs(10);
-const ADDRESS_ERROR: &str = "请输入白名单域名下的 HTTPS 地址，端口使用 443";
-const USER_ADDRESS_ERROR: &str = "请输入 HTTPS 数据源的完整域名和地址，端口使用 443";
+fn address_error() -> &'static str { crate::tr!("请输入白名单域名下的 HTTPS 地址，端口使用 443", "Enter an HTTPS address on an allowed domain, using port 443") }
+fn user_address_error() -> &'static str { crate::tr!("请输入 HTTPS 数据源的完整域名和地址，端口使用 443", "Enter the full HTTPS address of the data source, using port 443") }
 const SERVICE: &str = "daozai.plugin-https-source";
 pub(super) const MIN_REFRESH_SECONDS: u32 = 60;
 pub(super) const MAX_REFRESH_SECONDS: u32 = 86400;
@@ -233,12 +233,12 @@ impl Network {
     }
 
     pub(super) fn address(&self, raw: &str) -> io::Result<Url> {
-        allowed_url(raw, &self.hosts).ok_or_else(|| io::Error::other(ADDRESS_ERROR))
+        allowed_url(raw, &self.hosts).ok_or_else(|| io::Error::other(address_error()))
     }
 
     pub(super) fn source_address(&self, raw: &str) -> io::Result<Url> {
         if self.user_url {
-            https_url(raw).ok_or_else(|| io::Error::other(USER_ADDRESS_ERROR))
+            https_url(raw).ok_or_else(|| io::Error::other(user_address_error()))
         } else {
             self.address(raw)
         }
@@ -268,7 +268,7 @@ impl Network {
     pub(super) fn private_grant(&self, raw: &str, address: &str) -> io::Result<SourceGrant> {
         let ip = address.trim().parse::<IpAddr>().ok().filter(|ip| private_ip(*ip))
             .filter(|_| self.allow_private && !self.user_post)
-            .ok_or_else(|| io::Error::other("请输入授权域名对应的内网 IPv4 或 IPv6 地址"))?;
+            .ok_or_else(|| io::Error::other(crate::tr!("请输入授权域名对应的内网 IPv4 或 IPv6 地址", "Enter the local network IPv4 or IPv6 address for the approved domain")))?;
         Ok(SourceGrant::HttpsPrivate { url: self.source_address(raw.trim())?.into(), ip })
     }
 
@@ -289,7 +289,7 @@ impl Network {
     }
 
     fn expand_at(&self, raw: &str, settings: &Values, now: chrono::DateTime<chrono::Utc>) -> io::Result<Url> {
-        self.address(&expand_url(raw, settings, now).ok_or_else(|| io::Error::other(ADDRESS_ERROR))?)
+        self.address(&expand_url(raw, settings, now).ok_or_else(|| io::Error::other(address_error()))?)
     }
 
     pub(super) fn same_source_urls(&self, previous: &Values, current: &Values) -> bool {
@@ -337,7 +337,7 @@ impl Network {
             self.expand_at(&source.url, settings, now)
                 .and_then(|url| self.read_address(id, url, Some(source), None, cancelled, cache, || {
                     secrets[source.credential.as_deref().unwrap_or_default()].as_ref().cloned()
-                        .map_err(|_| io::Error::other("无法读取数据源密钥"))
+                        .map_err(|_| io::Error::other(crate::tr!("无法读取数据源密钥", "Couldn't read the data source key")))
                 }))
         })
     }
@@ -363,7 +363,7 @@ impl Network {
                     cache.token(&raw, started, || exchange.read(&self.hosts, &raw, deadline, cancelled)).map(str::to_owned)
                 }).transpose()?;
                 if token.is_some() && !cache.unexpired(Instant::now()) {
-                    return Err(io::Error::other("换取的凭据已失效"));
+                    return Err(io::Error::other(crate::tr!("换取的凭据已失效", "The access token has expired")));
                 }
                 let value = config.header_value(token.as_deref().unwrap_or(&raw))?;
                 Some((&config.header, raw, token, value))
@@ -396,16 +396,16 @@ impl Network {
                 contains_secret(&text, raw) || token.as_ref().is_some_and(|token| contains_secret(&text, token))
             })
         {
-            return Err(io::Error::other("HTTPS 数据源返回了凭据"));
+            return Err(io::Error::other(crate::tr!("HTTPS 数据源返回了凭据", "The HTTPS source returned a credential")));
         }
         Ok(Some(text))
     }
 
     pub(super) fn post(&self, id: &str, grant: &SourceGrant, body: &Value, cancelled: &AtomicBool) -> io::Result<Value> {
         use super::source_write::{rate_limit, valid_body};
-        let SourceGrant::HttpsPost { url } = grant else { return Err(io::Error::other("请先授权 HTTPS 提交地址")); };
+        let SourceGrant::HttpsPost { url } = grant else { return Err(io::Error::other(crate::tr!("请先授权 HTTPS 提交地址", "Allow the HTTPS submission address first"))); };
         if !self.accepts(grant) || !valid_body(body) {
-            return Err(io::Error::other("HTTPS 提交地址或 JSON 内容无效"));
+            return Err(io::Error::other(crate::tr!("HTTPS 提交地址或 JSON 内容无效", "The HTTPS submission address or JSON is invalid")));
         }
         let url = self.source_address(url)?;
         check_cancelled(cancelled)?;
@@ -415,21 +415,21 @@ impl Network {
         let mut request = agent.post(url.as_str()).timeout(timeout).set("Accept", "application/json")
             .set("Content-Type", "application/json").set("Accept-Encoding", "identity");
         let secret = if let Some(credential) = &self.credential {
-            let raw = load_secret(id)?.ok_or_else(|| io::Error::other("请先填写 HTTPS 提交密钥"))?;
+            let raw = load_secret(id)?.ok_or_else(|| io::Error::other(crate::tr!("请先填写 HTTPS 提交密钥", "Enter the HTTPS submission key first")))?;
             request = request.set_sensitive(&credential.header, &credential.header_value(&raw)?);
             Some(raw)
         } else { None };
         check_cancelled(cancelled)?;
         let response = request.send_string(&body.to_string()).map_err(fetch_error)?;
         if !(200..300).contains(&response.status()) {
-            return Err(io::Error::other("HTTPS 提交不允许重定向"));
+            return Err(io::Error::other(crate::tr!("HTTPS 提交不允许重定向", "HTTPS submissions can't be redirected")));
         }
         let status = response.status();
         let text = response_text(response, cancelled)?;
         if secret.as_deref().is_some_and(|secret| contains_secret(&text, secret)) {
-            return Err(io::Error::other("HTTPS 提交回执包含密钥"));
+            return Err(io::Error::other(crate::tr!("HTTPS 提交回执包含密钥", "The HTTPS reply contains the key")));
         }
-        let body: Value = serde_json::from_str(&text).map_err(|_| io::Error::other("HTTPS 提交回执不是有效 JSON"))?;
+        let body: Value = serde_json::from_str(&text).map_err(|_| io::Error::other(crate::tr!("HTTPS 提交回执不是有效 JSON", "The HTTPS reply isn't valid JSON")))?;
         Ok(serde_json::json!({"status":status,"body":body}))
     }
 }
@@ -450,7 +450,7 @@ fn https_agent_with_address(deadline: Instant, gold: bool, private: Option<IpAdd
 fn request_budget(deadline: Instant) -> io::Result<Duration> {
     let remaining = deadline.saturating_duration_since(Instant::now());
     if remaining.is_zero() {
-        return Err(io::Error::new(io::ErrorKind::TimedOut, "HTTPS 数据源读取超时"));
+        return Err(io::Error::new(io::ErrorKind::TimedOut, crate::tr!("HTTPS 数据源读取超时", "Reading the HTTPS source timed out")));
     }
     Ok(remaining)
 }
@@ -630,7 +630,7 @@ impl ExchangeCache {
         }
         self.token.as_ref().filter(|token| now < token.expires_at)
             .map(|token| token.value.as_str())
-            .ok_or_else(|| io::Error::other("暂时无法换取有效凭据"))
+            .ok_or_else(|| io::Error::other(crate::tr!("暂时无法换取有效凭据", "Couldn't get a valid token right now")))
     }
 }
 
@@ -822,7 +822,7 @@ fn validate_secret(secret: &str) -> io::Result<()> {
         || secret.trim() != secret
         || !secret.bytes().all(|b| matches!(b, b' '..=b'~'))
     {
-        return Err(io::Error::other("密钥须为 1–2048 个可打印 ASCII 字符"));
+        return Err(io::Error::other(crate::tr!("密钥须为 1–2048 个可打印 ASCII 字符", "The key must be 1–2048 printable ASCII characters")));
     }
     Ok(())
 }
@@ -851,11 +851,11 @@ impl Exchange {
         let fields: BTreeMap<_, _> = self.body.iter().map(|(key, value)| {
             (key.as_str(), if value == "$raw" { raw } else { value.as_str() })
         }).collect();
-        serde_json::to_string(&fields).map_err(|_| io::Error::other("无法构建凭据换取请求"))
+        serde_json::to_string(&fields).map_err(|_| io::Error::other(crate::tr!("无法构建凭据换取请求", "Couldn't build the token request")))
     }
 
     fn token(&self, body: &str) -> io::Result<(String, Duration)> {
-        let invalid = || io::Error::other("凭据换取响应缺少有效令牌或有效期");
+        let invalid = || io::Error::other(crate::tr!("凭据换取响应缺少有效令牌或有效期", "The token reply has no valid token or expiry"));
         let payload: Value = serde_json::from_str(body).map_err(|_| invalid())?;
         let field = |path: &str| path.split('.').try_fold(&payload, |value, key| value.as_object()?.get(key));
         let token = field(&self.token_path).and_then(Value::as_str)
@@ -867,7 +867,7 @@ impl Exchange {
 
     fn read(&self, hosts: &[String], raw: &str, deadline: Instant, cancelled: &AtomicBool) -> io::Result<(String, Duration)> {
         check_cancelled(cancelled)?;
-        let url = self.address(hosts).ok_or_else(|| io::Error::other(ADDRESS_ERROR))?;
+        let url = self.address(hosts).ok_or_else(|| io::Error::other(address_error()))?;
         let body = self.body(raw)?;
         let remaining = request_budget(deadline)?;
         let agent = https_agent(deadline, false);
@@ -875,9 +875,9 @@ impl Exchange {
             .set("Accept", "application/json")
             .set("Content-Type", "application/json")
             .set("Accept-Encoding", "identity")
-            .send_string(&body).map_err(|_| io::Error::other("HTTPS 凭据换取失败"))?;
+            .send_string(&body).map_err(|_| io::Error::other(crate::tr!("HTTPS 凭据换取失败", "The HTTPS token request failed")))?;
         if !(200..300).contains(&response.status()) {
-            return Err(io::Error::other("换取地址未直接返回令牌"));
+            return Err(io::Error::other(crate::tr!("换取地址未直接返回令牌", "The token address didn't return a token directly")));
         }
         self.token(&read_text(response.into_reader(), cancelled, EXCHANGE_LIMIT)?)
     }
@@ -975,7 +975,7 @@ fn approved_addresses(addresses: Vec<SocketAddr>, private: Option<IpAddr>) -> io
     if let Some(ip) = private {
         let addresses = addresses.into_iter().filter(|addr| private_ip(ip) && addr.ip() == ip).collect::<Vec<_>>();
         if addresses.is_empty() {
-            return Err(io::Error::new(io::ErrorKind::PermissionDenied, "HTTPS 域名未解析到已授权的内网地址"));
+            return Err(io::Error::new(io::ErrorKind::PermissionDenied, crate::tr!("HTTPS 域名未解析到已授权的内网地址", "The HTTPS domain doesn't point to the approved local address")));
         }
         return Ok(addresses);
     }
@@ -985,7 +985,7 @@ fn approved_addresses(addresses: Vec<SocketAddr>, private: Option<IpAddr>) -> io
 fn public_addresses(addresses: impl Iterator<Item = SocketAddr>) -> io::Result<Vec<SocketAddr>> {
     let addresses: Vec<_> = addresses.filter(|addr| public_ip(addr.ip())).collect();
     if addresses.is_empty() {
-        return Err(io::Error::new(io::ErrorKind::PermissionDenied, "HTTPS 域名未解析到公网地址"));
+        return Err(io::Error::new(io::ErrorKind::PermissionDenied, crate::tr!("HTTPS 域名未解析到公网地址", "The HTTPS domain doesn't point to a public address")));
     }
     Ok(addresses)
 }
@@ -995,13 +995,13 @@ fn resolve_https(address: &str, deadline: Instant, gold: bool, private: Option<I
     static RESOLVING: AtomicBool = AtomicBool::new(false);
     let (host, port) = address
         .rsplit_once(':')
-        .ok_or_else(|| io::Error::other(ADDRESS_ERROR))?;
+        .ok_or_else(|| io::Error::other(address_error()))?;
     if port != "443" || !valid_host(host) {
-        return Err(io::Error::other(ADDRESS_ERROR));
+        return Err(io::Error::other(address_error()));
     }
     let target = format!("{host}.:443");
     if RESOLVING.swap(true, Ordering::AcqRel) {
-        return Err(io::Error::other("系统 DNS 正在查询"));
+        return Err(io::Error::other(crate::tr!("系统 DNS 正在查询", "The system is still looking up the address")));
     }
     let (send, receive) = mpsc::sync_channel(1);
     if let Err(error) = std::thread::Builder::new()
@@ -1017,7 +1017,7 @@ fn resolve_https(address: &str, deadline: Instant, gold: bool, private: Option<I
     }
     let addresses = receive
         .recv_timeout(deadline.saturating_duration_since(Instant::now()))
-        .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "HTTPS 域名解析超时"))??;
+        .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, crate::tr!("HTTPS 域名解析超时", "Looking up the HTTPS domain timed out")))??;
     if private.is_none() && gold && host == "xaus.com" && !addresses.iter().any(|addr| public_ip(addr.ip()))
         && addresses.iter().any(|addr| matches!(addr.ip(), IpAddr::V4(ip)
             if matches!(ip.octets(), [198, 18 | 19, _, _])))
@@ -1027,9 +1027,9 @@ fn resolve_https(address: &str, deadline: Instant, gold: bool, private: Option<I
         let response = ureq::AgentBuilder::new().try_proxy_from_env(false).redirects(0).build()
             .get("https://1.1.1.1/dns-query?name=xaus.com&type=A")
             .timeout(remaining).set("Accept", "application/dns-json")
-            .call().map_err(|_| io::Error::other("无法查询金价源公网地址"))?;
+            .call().map_err(|_| io::Error::other(crate::tr!("无法查询金价源公网地址", "Couldn't look up the gold price source's public address")))?;
         if response.status() != 200 {
-            return Err(io::Error::other("无法查询金价源公网地址"));
+            return Err(io::Error::other(crate::tr!("无法查询金价源公网地址", "Couldn't look up the gold price source's public address")));
         }
         return gold_dns_answers(response.into_reader());
     }
@@ -1040,7 +1040,7 @@ fn gold_dns_answers(reader: impl Read) -> io::Result<Vec<SocketAddr>> {
     let reply: serde_json::Value = serde_json::from_reader(reader.take(4096))?;
     let answers = reply.get("Answer").and_then(serde_json::Value::as_array)
         .filter(|_| reply["Status"].as_u64() == Some(0))
-        .ok_or_else(|| io::Error::other("无法查询金价源公网地址"))?;
+        .ok_or_else(|| io::Error::other(crate::tr!("无法查询金价源公网地址", "Couldn't look up the gold price source's public address")))?;
     public_addresses(answers.iter().filter_map(|answer| {
         if answer["type"].as_u64() != Some(1) { return None; }
         let ip: Ipv4Addr = answer["data"].as_str()?.parse().ok()?;
@@ -1060,27 +1060,27 @@ pub(super) fn secret_key(plugin_id: &str, slot: &str) -> String {
 }
 
 fn keyring_entry(id: &str) -> io::Result<keyring::Entry> {
-    keyring::Entry::new(SERVICE, id).map_err(|_| io::Error::other("无法访问 Windows 凭据管理器"))
+    keyring::Entry::new(SERVICE, id).map_err(|_| io::Error::other(crate::tr!("无法访问 Windows 凭据管理器", "Couldn't access Windows Credential Manager")))
 }
 
 pub(super) fn load_secret(id: &str) -> io::Result<Option<String>> {
     match keyring_entry(id)?.get_password() {
         Ok(value) => Ok(Some(value)),
         Err(keyring::Error::NoEntry) => Ok(None),
-        Err(_) => Err(io::Error::other("无法读取数据源密钥")),
+        Err(_) => Err(io::Error::other(crate::tr!("无法读取数据源密钥", "Couldn't read the data source key"))),
     }
 }
 
 pub(super) fn save_secret(id: &str, secret: &str) -> io::Result<()> {
     keyring_entry(id)?
         .set_password(secret)
-        .map_err(|_| io::Error::other("无法保存数据源密钥"))
+        .map_err(|_| io::Error::other(crate::tr!("无法保存数据源密钥", "Couldn't save the data source key")))
 }
 
 pub(super) fn delete_secret(id: &str) -> io::Result<()> {
     match keyring_entry(id)?.delete_credential() {
         Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-        Err(_) => Err(io::Error::other("无法删除数据源密钥")),
+        Err(_) => Err(io::Error::other(crate::tr!("无法删除数据源密钥", "Couldn't delete the data source key"))),
     }
 }
 

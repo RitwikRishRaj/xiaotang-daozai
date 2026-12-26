@@ -393,9 +393,9 @@ impl Backdrop {
         {
             if self.retry_delay.is_zero() {
                 let cause = if self.saw_rejected_frame {
-                    "检测到疑似岛体残留"
+                    crate::tr!("检测到疑似岛体残留", "The captured background still contained the island")
                 } else {
-                    "未收到可用的桌面首帧"
+                    crate::tr!("未收到可用的桌面首帧", "No usable picture of the desktop arrived")
                 };
                 log(&crate::tr!("底片等待超时（{cause}），暂用基础皮肤并重试", "Timed out waiting for a backdrop ({cause}); using the basic skin and retrying";));
             }

@@ -286,7 +286,7 @@ impl App {
             paint::alpha(fg, 0.88),
             H::Left,
         );
-        let time = format!("{:02}:{min:02}", hour.hour);
+        let time = crate::locale::clock(&format!("{:02}:{min:02}", hour.hour));
         let width = c.text(40., 91., &time, 30., W::Bold, fg, H::Left);
         if hour.hour < hours[0].hour && !demo {
             c.text(
@@ -369,7 +369,8 @@ impl App {
                 let label = if i == 0 && !demo && (hours[0].at..hours[0].at + 3600).contains(&now) {
                     crate::tr!("现在", "Now").to_string()
                 } else {
-                    format!("{:02}:00", hours[i / 4].hour)
+                    let hour = hours[i / 4].hour;
+                    crate::locale::hour_12(hour as u32).unwrap_or_else(|| format!("{hour:02}:00"))
                 };
                 c.text(
                     x,
@@ -576,7 +577,7 @@ impl App {
             }
         }
         let label = if added {
-            crate::tr!("已设 {}","Set {}";&due[11..])
+            crate::tr!("已设 {}","Set {}";crate::locale::clock(&due[11..]))
         } else if self.time_island.failed {
             crate::tr!("重试", "Retry").into()
         } else {

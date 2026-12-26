@@ -10,7 +10,7 @@ where
     impl<'de> serde::de::Visitor<'de> for Headers {
         type Value = BTreeMap<String, String>;
         fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-            f.write_str("没有重复名称的公开请求头")
+            f.write_str(crate::tr!("没有重复名称的公开请求头", "public request headers without duplicate names"))
         }
         fn visit_map<A: serde::de::MapAccess<'de>>(
             self,
@@ -19,7 +19,7 @@ where
             let mut headers = BTreeMap::new();
             while let Some((name, value)) = input.next_entry()? {
                 if headers.insert(name, value).is_some() {
-                    return Err(serde::de::Error::custom("公开请求头名称重复"));
+                    return Err(serde::de::Error::custom(crate::tr!("公开请求头名称重复", "Duplicate public request header")));
                 }
             }
             Ok(headers)

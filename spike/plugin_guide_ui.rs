@@ -26,8 +26,8 @@ struct GuideState {
     copied: Option<f64>,
 }
 
-const IDEA_EXAMPLE: &str = "在待办里显示离下次还信用卡还有几天";
-const EXISTING_EXAMPLE: &str = "我写的番茄钟统计脚本，代码在 D:\\我的工具\\pomodoro";
+fn idea_example() -> &'static str { crate::tr!("在待办里显示离下次还信用卡还有几天", "show in Tasks how many days are left until my next credit card payment") }
+fn existing_example() -> &'static str { crate::tr!("我写的番茄钟统计脚本，代码在 D:\\我的工具\\pomodoro", "my Pomodoro stats script; the code is in D:\\tools\\pomodoro") }
 
 pub(super) fn open_guide(ui: &egui::Ui) {
     let now = ui.input(|input| input.time);
@@ -42,42 +42,37 @@ fn close_guide(ui: &egui::Ui) {
 /// 发给 AI 助手的那段话。`idea` 为空时用示例占位。
 pub(super) fn prompt(have: bool, idea: &str, template: Option<&Path>, exe: Option<&Path>) -> (String, std::ops::Range<usize>) {
     let idea = if idea.trim().is_empty() {
-        if have { EXISTING_EXAMPLE } else { IDEA_EXAMPLE }
+        if have { existing_example() } else { idea_example() }
     } else {
         idea.trim()
     };
     let mut text = if have {
-        "帮我把已有的功能改造成岛仔（Windows 灵动岛工具）插件：".to_owned()
+        crate::tr!("帮我把已有的功能改造成岛仔（Windows 灵动岛工具）插件：", "Help me turn something I already have into a plugin for Daozai (a Dynamic Island style tool for Windows): ").to_owned()
     } else {
-        "帮我做一个岛仔（Windows 灵动岛工具）插件：".to_owned()
+        crate::tr!("帮我做一个岛仔（Windows 灵动岛工具）插件：", "Help me make a plugin for Daozai (a Dynamic Island style tool for Windows): ").to_owned()
     };
     let start = text.len();
     text.push_str(idea);
     let range = start..text.len();
-    text.push('。');
+    text.push_str(crate::tr!("。", "."));
     if have {
-        text.push_str("先判断它需要的能力岛仔现在支不支持，不支持的部分先告诉我。");
+        text.push_str(crate::tr!("先判断它需要的能力岛仔现在支不支持，不支持的部分先告诉我。", " First check whether Daozai supports what it needs, and tell me what it doesn't support."));
     }
     text.push('\n');
     match template {
-        Some(dir) => text.push_str(&format!(
-            "插件模板在 {}（岛仔「从模板创建」生成）。",
-            dir.display()
-        )),
+        Some(dir) => text.push_str(&crate::tr!("插件模板在 {}（岛仔「从模板创建」生成）。", "The plugin template is in {} (made by “Create from template” in Daozai). "; dir.display())),
         None => text.push_str(
-            "插件模板我会在岛仔「设置 › 插件 › 开发者工具 › 从模板创建」生成，再告诉你文件夹位置。",
+            crate::tr!("插件模板我会在岛仔「设置 › 插件 › 开发者工具 › 从模板创建」生成，再告诉你文件夹位置。", "I'll make the plugin template in Daozai under “Settings › Plugins › Developer tools › Create from template” and then tell you the folder. "),
         ),
     }
-    text.push_str(&format!("规范和投稿要求看 {REPO} 。\n要求：\n"));
-    text.push_str("- 只改模板里的 main.js、plugin.json 和 cover.png，用 JavaScript\n");
-    text.push_str("- refresh 每次从头运行，需要记住的内容放进返回的 storage\n");
-    text.push_str("- 让用户填的名字、日期写成 plugin.json 里的设置项\n");
+    text.push_str(&crate::tr!("规范和投稿要求看 {REPO} 。\n要求：\n", "The rules and submission guide are at {REPO} .\nRequirements:\n";));
+    text.push_str(crate::tr!("- 只改模板里的 main.js、plugin.json 和 cover.png，用 JavaScript\n", "- Only change main.js, plugin.json and cover.png in the template, and use JavaScript\n"));
+    text.push_str(crate::tr!("- refresh 每次从头运行，需要记住的内容放进返回的 storage\n", "- refresh starts fresh every time, so put anything to remember in the returned storage\n"));
+    text.push_str(crate::tr!("- 让用户填的名字、日期写成 plugin.json 里的设置项\n", "- Make names and dates the user fills in into settings in plugin.json\n"));
     let exe = exe.map_or_else(|| "daozai.exe".to_owned(), |exe| exe.display().to_string());
-    text.push_str(&format!(
-        "- 改完运行 \"{exe}\" --plugin-test plugin.json，直到校验通过\n"
-    ));
-    text.push_str("- 可追加 --input mock.json，模拟设置、私有数据、当前时间和网络响应\n");
-    text.push_str("- 最后告诉我怎么在岛仔里安装试用");
+    text.push_str(&crate::tr!("- 改完运行 \"{exe}\" --plugin-test plugin.json，直到校验通过\n", "- When done, run \"{exe}\" --plugin-test plugin.json until the check passes\n";));
+    text.push_str(crate::tr!("- 可追加 --input mock.json，模拟设置、私有数据、当前时间和网络响应\n", "- You can add --input mock.json to simulate settings, private data, the current time and network responses\n"));
+    text.push_str(crate::tr!("- 最后告诉我怎么在岛仔里安装试用", "- Finally, tell me how to install and try it in Daozai"));
     (text, range)
 }
 
@@ -226,40 +221,40 @@ pub(super) fn side_drawer(
 /// 抽屉右上角的 ×。
 pub(super) fn drawer_close(ui: &mut egui::Ui) -> bool {
     ui.add(egui::Button::new(egui::RichText::new("×").size(18.0)).frame(false))
-        .on_hover_text("关闭")
+        .on_hover_text(crate::tr!("关闭", "Close"))
         .clicked()
 }
 
 fn sdk_capabilities(ui: &mut egui::Ui) {
     let groups: &[(&str, &[(&str, &str)])] = &[
-        ("岛上显示", &[
-            ("卡片与标注", "待办信息卡、日历日期标注，可在各自的功能页显示。"),
-            ("功能页", "可做独立状态页，或随所属模块启停。支持指标、进度、列表、折线、标签、告警和双色标题。"),
-            ("自绘画布", "用文字、图形和图片自由排版，可铺满状态页，也可与标准组件混排。"),
-            ("岛上常驻", "已开启的插件在岛收起时一起显示，可在「页面管理 › 岛上显示」排序。同一插件可提供多张轮播画布。"),
+        (crate::tr!("岛上显示", "On the island"), &[
+            (crate::tr!("卡片与标注", "Cards and notes"), crate::tr!("待办信息卡、日历日期标注，可在各自的功能页显示。", "Task cards and calendar date notes, shown on their own pages.")),
+            (crate::tr!("功能页", "Pages"), crate::tr!("可做独立状态页，或随所属模块启停。支持指标、进度、列表、折线、标签、告警和双色标题。", "A page of its own, or one that turns on and off with its module. Supports metrics, progress, lists, line charts, tags, alerts and two-color titles.")),
+            (crate::tr!("自绘画布", "Custom canvas"), crate::tr!("用文字、图形和图片自由排版，可铺满状态页，也可与标准组件混排。", "Arrange text, shapes and images freely. Fill the whole page or mix with standard components.")),
+            (crate::tr!("岛上常驻", "Pinned on the island"), crate::tr!("已开启的插件在岛收起时一起显示，可在「页面管理 › 岛上显示」排序。同一插件可提供多张轮播画布。", "Plugins that are on show together while the island is collapsed. Reorder them under “Pages › On the island”. One plugin can rotate several canvases.")),
         ]),
-        ("交互与数据", &[
-            ("设置与刷新", "支持文本、日期、开关、选项、数字、时刻、星期、时区与列表，可保存私有数据、读取包内 JSON 并定时刷新。"),
-            ("页面交互", "支持按钮、单行或多行输入、可点列表和画布交互，可打开 HTTPS 链接或复制文字。"),
-            ("实时组件", "岛仔计算时钟、倒计时和跳动数字，可将敏感值默认打码。"),
-            ("专注事件", "可订阅专注计时结束事件，由岛仔调用插件脚本。"),
+        (crate::tr!("交互与数据", "Interaction and data"), &[
+            (crate::tr!("设置与刷新", "Settings and refresh"), crate::tr!("支持文本、日期、开关、选项、数字、时刻、星期、时区与列表，可保存私有数据、读取包内 JSON 并定时刷新。", "Text, date, switch, choice, number, time, weekday, time zone and list settings. Save private data, read bundled JSON and refresh on a timer.")),
+            (crate::tr!("页面交互", "Page interaction"), crate::tr!("支持按钮、单行或多行输入、可点列表和画布交互，可打开 HTTPS 链接或复制文字。", "Buttons, single or multi-line input, clickable lists and canvas interaction. Can open HTTPS links or copy text.")),
+            (crate::tr!("实时组件", "Live components"), crate::tr!("岛仔计算时钟、倒计时和跳动数字，可将敏感值默认打码。", "Daozai runs clocks, countdowns and rolling numbers, and can hide sensitive values by default.")),
+            (crate::tr!("专注事件", "Focus events"), crate::tr!("可订阅专注计时结束事件，由岛仔调用插件脚本。", "Subscribe to the end of a focus session. Daozai then runs the plugin script.")),
             #[cfg(windows)]
-            ("一次性提醒", "可发出提醒，由岛仔按用户的通知和正文设置显示。"),
+            (crate::tr!("一次性提醒", "One-time notifications"), crate::tr!("可发出提醒，由岛仔按用户的通知和正文设置显示。", "Send a notification, shown according to the user's notification and preview settings.")),
             #[cfg(windows)]
-            ("授权取数", "只读用户选定的文件、本机 HTTP 或白名单内的 HTTPS。HTTPS 最多 3 个 GET 来源，可调刷新间隔，密钥由 Windows 托管。"),
-            ("AI 额度", "为现有 AI 额度面板添加自定义数据来源。"),
+            (crate::tr!("授权取数", "Approved data access"), crate::tr!("只读用户选定的文件、本机 HTTP 或白名单内的 HTTPS。HTTPS 最多 3 个 GET 来源，可调刷新间隔，密钥由 Windows 托管。", "Read-only access to a file the user picks, local HTTP or allowlisted HTTPS. Up to 3 HTTPS GET sources with an adjustable refresh interval. Windows stores the keys.")),
+            (crate::tr!("AI 额度", "AI quota"), crate::tr!("为现有 AI 额度面板添加自定义数据来源。", "Add your own data source to the AI Quota page.")),
         ]),
-        ("资源与接入", &[
-            ("外观资源", "可提供皮肤、功能图标、吉祥物表情和画布字体。"),
-            ("快捷导航", "为已启用的功能页提供底部快捷入口，可配置选中颜色。"),
-            ("无线接收器", "可为兼容的 USB 无线接收器提供识别配置和电量读取规则。"),
+        (crate::tr!("资源与接入", "Resources and connections"), &[
+            (crate::tr!("外观资源", "Appearance"), crate::tr!("可提供皮肤、功能图标、吉祥物表情和画布字体。", "Provide skins, page icons, mascot expressions and canvas fonts.")),
+            (crate::tr!("快捷导航", "Page shortcuts"), crate::tr!("为已启用的功能页提供底部快捷入口，可配置选中颜色。", "Shortcuts at the bottom for the pages that are on, with adjustable selected colors.")),
+            (crate::tr!("无线接收器", "Wireless receivers"), crate::tr!("可为兼容的 USB 无线接收器提供识别配置和电量读取规则。", "Recognition and battery reading rules for compatible USB wireless receivers.")),
             #[cfg(all(windows, feature = "sdk-material"))]
-            ("GPU 材质", "可安装自定义材质，需开启 DX12 兼容渲染。"),
+            (crate::tr!("GPU 材质", "GPU materials"), crate::tr!("可安装自定义材质，需开启 DX12 兼容渲染。", "Install custom materials. Needs Compatibility Rendering (DX12) turned on.")),
             #[cfg(windows)]
-            ("本机接入", "独立接入端可发通知、更新状态卡，并接收用户点击发出的操作。"),
+            (crate::tr!("本机接入", "Local connections"), crate::tr!("独立接入端可发通知、更新状态卡，并接收用户点击发出的操作。", "A separate local program can send notifications, update status cards and receive the user's clicks.")),
         ]),
-        ("开发调试", &[
-            ("本地工具", "可从模板创建、安装、监听文件变化和查看脚本日志，并用模拟数据校验及本地打包。"),
+        (crate::tr!("开发调试", "Development"), &[
+            (crate::tr!("本地工具", "Local tools"), crate::tr!("可从模板创建、安装、监听文件变化和查看脚本日志，并用模拟数据校验及本地打包。", "Create from a template, install, watch for file changes and read script logs. Check with mock data and package locally.")),
         ]),
     ];
     egui::Frame::new()
@@ -273,7 +268,7 @@ fn sdk_capabilities(ui: &mut egui::Ui) {
             spacing.item_spacing.y = 4.0;
             spacing.button_padding.y = 2.0;
             spacing.interact_size.y = 24.0;
-            egui::CollapsingHeader::new(egui::RichText::new("当前版本已开放的 SDK 能力").size(13.5).strong())
+            egui::CollapsingHeader::new(egui::RichText::new(crate::tr!("当前版本已开放的 SDK 能力", "What plugins can do in this version")).size(13.5).strong())
                 .id_salt("plugin-guide-sdk-capabilities")
                 .show_background(false)
                 .show(ui, |ui| {
@@ -363,21 +358,21 @@ fn steps(ui: &mut egui::Ui, items: &[(&str, &str)]) {
     }
 }
 
-const NEW_STEPS: [(&str, &str); 5] = [
-    ("想好要显示什么", "用一句话写下来，比如「收起时显示距离发薪还有几天」。先选好内容放在哪个功能页，或者是否要在岛上常驻。"),
-    ("用模板生成插件", "到 `开发者工具 › 从模板创建`，填插件 ID、名称和作者，选一个文件夹。岛仔会生成可直接运行的样例。"),
-    ("改成你的内容", "用记事本或 VS Code 打开文件夹。`main.js` 写显示逻辑，`plugin.json` 声明要用的能力与设置。把封面换成你的 `cover.png`（16:9，不超过 256 KB）。"),
-    ("装到自己的岛仔上试", "在开发者工具点「安装本地插件…」，选 plugin.json，打开插件开关。勾选「监视文件变化」后保存本地文件即可重载，运行信息可在「脚本日志」里查看。"),
-    ("校验并投稿到集市", "点「本地校验」通过后，按投稿指南提交到岛仔插件仓库。审核通过后，大家就能在集市里搜到并安装。"),
-];
+fn new_steps() -> [(&'static str, &'static str); 5] {[
+    (crate::tr!("想好要显示什么", "Decide what to show"), crate::tr!("用一句话写下来，比如「收起时显示距离发薪还有几天」。先选好内容放在哪个功能页，或者是否要在岛上常驻。", "Write it in one sentence, such as “show the days until payday while collapsed”. Choose which page it belongs on, or whether to pin it to the island.")),
+    (crate::tr!("用模板生成插件", "Create the plugin from a template"), crate::tr!("到 `开发者工具 › 从模板创建`，填插件 ID、名称和作者，选一个文件夹。岛仔会生成可直接运行的样例。", "Go to `Developer tools › Create from template`, enter the plugin ID, name and author, and pick a folder. Daozai creates a sample that already runs.")),
+    (crate::tr!("改成你的内容", "Make it yours"), crate::tr!("用记事本或 VS Code 打开文件夹。`main.js` 写显示逻辑，`plugin.json` 声明要用的能力与设置。把封面换成你的 `cover.png`（16:9，不超过 256 KB）。", "Open the folder in Notepad or VS Code. `main.js` decides what to show, and `plugin.json` lists the capabilities and settings it uses. Replace the cover with your own `cover.png` (16:9, up to 256 KB).")),
+    (crate::tr!("装到自己的岛仔上试", "Try it in your Daozai"), crate::tr!("在开发者工具点「安装本地插件…」，选 plugin.json，打开插件开关。勾选「监视文件变化」后保存本地文件即可重载，运行信息可在「脚本日志」里查看。", "In Developer tools, click “Install local plugin…”, choose plugin.json and turn the plugin on. With “Watch for file changes” ticked, saving a file reloads it. See what it does under “Script log”.")),
+    (crate::tr!("校验并投稿到集市", "Check it and submit to the market"), crate::tr!("点「本地校验」通过后，按投稿指南提交到岛仔插件仓库。审核通过后，大家就能在集市里搜到并安装。", "Once “Check locally” passes, follow the submission guide to send it to the Daozai plugin repository. After review, everyone can find and install it from the market.")),
+]}
 
-const HAVE_STEPS: [(&str, &str); 5] = [
-    ("用模板生成插件外壳", "到 `开发者工具 › 从模板创建` 生成样例，里面包含清单、入口和封面。"),
-    ("把逻辑搬进 refresh", "打开 `main.js`，把你原来计算结果的部分放进 `refresh`：它拿到设置、今天日期和上次保存的数据，返回要显示的文字和要保存的数据。其他语言写的，可以让 AI 助手改写成 JavaScript。"),
-    ("把要用户填的东西变成设置", "原来写死在代码里的名字、日期，改成 `plugin.json` 里的设置项。用户在设置页填，插件刷新时读到。"),
-    ("配一张封面", "放一张 16:9 的 `cover.png`，不超过 256 KB、1920×1080。集市卡片和详情会原样显示它。"),
-    ("试装、校验、投稿", "「安装本地插件…」装上试用，「本地校验」通过后按投稿指南提交。之后发新版本只要改版本号再提交一次，用户会看到「更新」。"),
-];
+fn have_steps() -> [(&'static str, &'static str); 5] {[
+    (crate::tr!("用模板生成插件外壳", "Create an empty plugin from a template"), crate::tr!("到 `开发者工具 › 从模板创建` 生成样例，里面包含清单、入口和封面。", "Go to `Developer tools › Create from template` to make a sample with a manifest, an entry file and a cover.")),
+    (crate::tr!("把逻辑搬进 refresh", "Move your logic into refresh"), crate::tr!("打开 `main.js`，把你原来计算结果的部分放进 `refresh`：它拿到设置、今天日期和上次保存的数据，返回要显示的文字和要保存的数据。其他语言写的，可以让 AI 助手改写成 JavaScript。", "Open `main.js` and put the part that works out your result into `refresh`. It receives the settings, today's date and the data saved last time, and returns the text to show and the data to save. If your code is in another language, an AI assistant can rewrite it in JavaScript.")),
+    (crate::tr!("把要用户填的东西变成设置", "Turn what users fill in into settings"), crate::tr!("原来写死在代码里的名字、日期，改成 `plugin.json` 里的设置项。用户在设置页填，插件刷新时读到。", "Move names and dates written in the code into settings in `plugin.json`. Users fill them in on the settings page, and the plugin reads them on each refresh.")),
+    (crate::tr!("配一张封面", "Add a cover"), crate::tr!("放一张 16:9 的 `cover.png`，不超过 256 KB、1920×1080。集市卡片和详情会原样显示它。", "Add a 16:9 `cover.png`, up to 256 KB and 1920×1080. The market shows it as is on the card and details page.")),
+    (crate::tr!("试装、校验、投稿", "Try, check and submit"), crate::tr!("「安装本地插件…」装上试用，「本地校验」通过后按投稿指南提交。之后发新版本只要改版本号再提交一次，用户会看到「更新」。", "Use “Install local plugin…” to try it. Once “Check locally” passes, submit it by following the guide. For a new version, raise the version number and submit again; users will see “Update”.")),
+]}
 
 /// 打开开发者工具；`template` 为真时直接进入「从模板创建」表单。
 fn open_developer_tools(ui: &egui::Ui, template: bool) {
@@ -405,10 +400,10 @@ impl LocalPlugins {
         let close = side_drawer(ui, "plugin-guide", opened, |ui| {
             let mut close = false;
             ui.horizontal(|ui| {
-                ui.label(egui::RichText::new("做一个岛仔插件").size(17.0).strong());
+                ui.label(egui::RichText::new(crate::tr!("做一个岛仔插件", "Make a Daozai plugin")).size(17.0).strong());
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     close |= drawer_close(ui);
-                    let options = ["还没做好".to_owned(), "已经做好了".to_owned()];
+                    let options = [crate::tr!("还没做好", "Starting new").to_owned(), crate::tr!("已经做好了", "Already have code").to_owned()];
                     if let Some(index) = segmented(ui, "plugin-guide-mode", &options, usize::from(state.have), &[false, false], 12.0) {
                         state.have = index == 1;
                         state.copied = None;
@@ -427,11 +422,11 @@ impl LocalPlugins {
                     ui.add_space(8.0);
                     self.guide_ai_card(ui, &mut state, template.as_deref(), exe.as_deref(), now);
                     ui.add_space(6.0);
-                    egui::CollapsingHeader::new(egui::RichText::new("想自己动手，看完整步骤").size(13.0))
+                    egui::CollapsingHeader::new(egui::RichText::new(crate::tr!("想自己动手，看完整步骤", "Do it yourself: all the steps")).size(13.0))
                         .id_salt(("plugin-guide-manual", state.have))
                         .default_open(false)
                         .show(ui, |ui| {
-                            steps(ui, if state.have { &HAVE_STEPS } else { &NEW_STEPS });
+                            steps(ui, &if state.have { have_steps() } else { new_steps() });
                         });
                 });
             let top = ui.cursor().top() + 4.0;
@@ -442,10 +437,10 @@ impl LocalPlugins {
             );
             ui.add_space(14.0);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.add(market_button(ui, "投稿指南")).clicked() {
+                if ui.add(market_button(ui, crate::tr!("投稿指南", "Submission guide"))).clicked() {
                     ui.ctx().open_url(egui::OpenUrl::new_tab(plugin_author_ui::GUIDE));
                 }
-                if ui.button("打开开发者工具").clicked() {
+                if ui.button(crate::tr!("打开开发者工具", "Open developer tools")).clicked() {
                     open_developer_tools(ui, false);
                 }
             });
@@ -477,20 +472,20 @@ impl LocalPlugins {
                 ui.spacing_mut().item_spacing.y = 8.0;
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
-                    let title = if state.have { "一句话交给 AI 改造" } else { "一句话交给 AI 做" };
+                    let title = if state.have { crate::tr!("一句话交给 AI 改造", "Let AI convert it") } else { crate::tr!("一句话交给 AI 做", "Let AI make it") };
                     ui.label(egui::RichText::new(title).size(13.5).strong());
-                    small_tag(ui, "JS 卡片模板");
+                    small_tag(ui, crate::tr!("JS 卡片模板", "JS card template"));
                 });
                 let hint = if state.have {
-                    "把原代码的文件夹位置也告诉 AI，请它对照当前 SDK 判断哪些能力适合迁移到插件。"
+                    crate::tr!("把原代码的文件夹位置也告诉 AI，请它对照当前 SDK 判断哪些能力适合迁移到插件。", "Also tell the AI where your code is, and ask it to check which parts can become a plugin with the current SDK.")
                 } else {
-                    "先点下方「从模板创建」生成插件文件夹，再把这段话发给 Claude Code、Grok Build（原 Cursor）等 AI 编程助手。模板位置和校验命令岛仔已经帮你填好。"
+                    crate::tr!("先点下方「从模板创建」生成插件文件夹，再把这段话发给 Claude Code、Grok Build（原 Cursor）等 AI 编程助手。模板位置和校验命令岛仔已经帮你填好。", "Click “Create from template” below to make the plugin folder, then send this text to an AI coding assistant such as Claude Code or Grok Build (formerly Cursor). Daozai has already filled in the template folder and check command.")
                 };
                 ui.add(egui::Label::new(egui::RichText::new(hint).size(12.0).color(muted_color(ui))).wrap());
                 let (value, example, salt) = if state.have {
-                    (&mut state.existing, EXISTING_EXAMPLE, "plugin-guide-existing")
+                    (&mut state.existing, existing_example(), "plugin-guide-existing")
                 } else {
-                    (&mut state.idea, IDEA_EXAMPLE, "plugin-guide-idea")
+                    (&mut state.idea, idea_example(), "plugin-guide-idea")
                 };
                 ui.add_sized(
                     [ui.available_width(), 30.0],
@@ -534,12 +529,12 @@ impl LocalPlugins {
                 ui.horizontal(|ui| {
                     let width = ui.available_width();
                     ui.allocate_ui_with_layout(
-                        egui::vec2((width - 196.0).max(80.0), 0.0),
+                        egui::vec2((width - if crate::locale::is_english() { 285.0 } else { 196.0 }).max(80.0), 0.0),
                         egui::Layout::top_down(egui::Align::Min),
                         |ui| {
                             ui.add(
                                 egui::Label::new(
-                                    egui::RichText::new("AI 改完后，回来点「安装本地插件…」试用")
+                                    egui::RichText::new(crate::tr!("AI 改完后，回来点「安装本地插件…」试用", "When it's ready, try it with “Install local plugin…”"))
                                         .size(11.5)
                                         .color(muted_color(ui)),
                                 )
@@ -552,12 +547,12 @@ impl LocalPlugins {
                         if copied {
                             ui.ctx().request_repaint_after(std::time::Duration::from_millis(200));
                         }
-                        let label = if copied { "已复制" } else { "复制这段话" };
+                        let label = if copied { crate::tr!("已复制", "Copied") } else { crate::tr!("复制这段话", "Copy this text") };
                         if ui.add(market_button(ui, label)).clicked() {
                             ui.ctx().copy_text(text.clone());
                             state.copied = Some(now);
                         }
-                        if ui.button("从模板创建").clicked() {
+                        if ui.button(crate::tr!("从模板创建", "Create from template")).clicked() {
                             open_developer_tools(ui, true);
                         }
                     });
@@ -582,7 +577,7 @@ mod tests {
         assert!(text.contains(r"插件模板在 D:\插件\weekend"));
         assert!(text.contains(r#""C:\Daozai\daozai.exe" --plugin-test plugin.json"#));
         let (text, range) = prompt(true, "", None, None);
-        assert_eq!(&text[range], EXISTING_EXAMPLE);
+        assert_eq!(&text[range], existing_example());
         assert!(text.contains("不支持的部分先告诉我"));
         assert!(text.contains("从模板创建」生成，再告诉你文件夹位置"));
     }

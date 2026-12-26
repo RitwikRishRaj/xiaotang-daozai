@@ -269,7 +269,7 @@ impl<'de> Deserialize<'de> for CanvasImage {
         use serde::de::Error;
         let encoded = String::deserialize(deserializer)?;
         if encoded.len() as u64 > IMAGE_LIMIT.div_ceil(3) * 4 {
-            return Err(Error::custom("插件画布图片超过 512 KiB"));
+            return Err(Error::custom(crate::tr!("插件画布图片超过 512 KiB", "The plugin's canvas images are over 512 KiB")));
         }
         let bytes = STANDARD.decode(encoded).map_err(Error::custom)?;
         Ok(Self {
@@ -299,7 +299,7 @@ pub(super) fn names(base: &Path) -> Result<Vec<String>> {
                     .to_string_lossy()
                     .replace('\\', "/");
                 if !valid_image_path(&name) {
-                    return Err(fail(&format!("插件画布图片路径无效：{name}")));
+                    return Err(fail(&crate::tr!("插件画布图片路径无效：{name}", "Invalid canvas image path: {name}";)));
                 }
                 names.push(name);
             }
@@ -311,7 +311,7 @@ pub(super) fn names(base: &Path) -> Result<Vec<String>> {
 pub(super) fn read(base: &Path) -> Result<CanvasImages> {
     decode_all(names(base)?, |name, remaining| {
         let mut bytes = Vec::new();
-        open_plain_file(&base.join(name), "插件画布图片必须是包内普通文件")?
+        open_plain_file(&base.join(name), crate::tr!("插件画布图片必须是包内普通文件", "Canvas images must be regular files in the package"))?
             .take(remaining + 1)
             .read_to_end(&mut bytes)?;
         Ok(bytes)
@@ -328,7 +328,7 @@ pub(super) fn decode_all(
     names.sort_by_key(|name| name == COVER_FILE);
     for name in names {
         if !valid_image_path(&name) {
-            return Err(fail(&format!("插件画布图片路径无效：{name}")));
+            return Err(fail(&crate::tr!("插件画布图片路径无效：{name}", "Invalid canvas image path: {name}";)));
         }
         let limit = if name == COVER_FILE {
             COVER_LIMIT
@@ -337,7 +337,7 @@ pub(super) fn decode_all(
         };
         let bytes = load(&name, limit)?;
         if bytes.len() as u64 > limit {
-            return Err(fail("插件画布图片合计超过 512 KiB"));
+            return Err(fail(crate::tr!("插件画布图片合计超过 512 KiB", "The plugin's canvas images total more than 512 KiB")));
         }
         if name == COVER_FILE && bytes.len() as u64 > remaining {
             continue;

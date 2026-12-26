@@ -32,7 +32,7 @@ pub(crate) const ZCODE_RECONNECT:&str="Reconnect with a GLM Coding Plan key. ZCo
 impl Discovery {
     pub fn message(&self)->String{
         let mut text=if self.added>0{crate::tr!("新增 {} 个账号", "Added {} accounts";self.added)}else{crate::tr!("未发现新的本机账号", "No new local accounts found").into()};
-        if !self.notes.is_empty(){text.push_str("；");text.push_str(&self.notes.join("；"));}text
+        if !self.notes.is_empty(){let gap=crate::tr!("；", "; ");text.push_str(gap);text.push_str(&self.notes.join(gap));}text
     }
 }
 

@@ -70,8 +70,8 @@ fn load(slot:&str)->Result<String,String>{
 fn load(_slot:&str)->Result<String,String>{Err(crate::tr!("当前系统不支持读取 API Key", "This system can't read API keys").into())}
 fn delete_slot(slot:&str)->Result<(),String>{
     if slot.starts_with("script-"){return match std::fs::remove_file(script_path(slot)?){Ok(())=>Ok(()),Err(e)if e.kind()==std::io::ErrorKind::NotFound=>Ok(()),Err(_)=>Err(crate::tr!("查询脚本凭据清理未完成", "Query script credential cleanup didn't finish").into())};}
-    #[cfg(windows)] {match credential(slot)?.delete_credential(){Ok(())|Err(keyring::Error::NoEntry)=>Ok(()),Err(_)=>Err("Windows 凭据清理未完成，将保留引用以便重试".into())}}
-    #[cfg(not(windows))] {let _=slot;Err("当前系统不支持清理 Windows 凭据".into())}
+    #[cfg(windows)] {match credential(slot)?.delete_credential(){Ok(())|Err(keyring::Error::NoEntry)=>Ok(()),Err(_)=>Err(crate::tr!("Windows 凭据清理未完成，将保留引用以便重试", "Couldn't remove the saved Windows credential. It is kept so you can try again").into())}}
+    #[cfg(not(windows))] {let _=slot;Err(crate::tr!("当前系统不支持清理 Windows 凭据", "This system can't remove Windows credentials").into())}
 }
 fn journal_path()->PathBuf{crate::model::config_dir().join("ai-quota-vault-cleanup.json")}
 fn journal_read()->Result<Vec<String>,String>{

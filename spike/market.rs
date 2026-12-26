@@ -277,9 +277,9 @@ impl Catalog {
 
     fn parse(path: PathBuf, official_index: Option<Url>, bytes: &[u8]) -> Result<Self> {
         let file: CatalogFile = serde_json::from_slice(bytes)
-            .map_err(|error| fail(&format!("集市目录格式无效：{error}")))?;
+            .map_err(|error| fail(&crate::tr!("集市目录格式无效：{error}", "The market list has an invalid format: {error}";)))?;
         if file.format != CATALOG_FORMAT {
-            return Err(fail("当前岛仔不支持此集市目录版本"));
+            return Err(fail(crate::tr!("当前岛仔不支持此集市目录版本", "This version of Daozai doesn't support this market list version")));
         }
         let mut seen = BTreeSet::new();
         for entry in &file.plugins {
@@ -302,7 +302,7 @@ impl Catalog {
                     .is_some_and(|presentation| !presentation.valid())
                 || !seen.insert(&entry.id)
             {
-                return Err(fail("集市目录包含无效或重复的插件条目"));
+                return Err(fail(crate::tr!("集市目录包含无效或重复的插件条目", "The market list has invalid or duplicate plugins")));
             }
         }
         let mut publications: Publications = bounded(&publications_path(&path), CATALOG_LIMIT)
@@ -324,18 +324,18 @@ impl Catalog {
 
     pub(super) fn load(&self, entry: &Entry) -> Result<Package> {
         if entry.revokes(&entry.version) {
-            return Err(fail("此插件版本已撤回"));
+            return Err(fail(crate::tr!("此插件版本已撤回", "This plugin version was withdrawn")));
         }
         let raw = match &self.official_index {
             Some(index) => download_catalog_asset(index, &entry.zip_name(), entry.size)?,
             None => read_catalog_zip(&entry.path_in(&self.path))?,
         };
         if raw.len() as u64 != entry.size || sha256(&raw) != entry.sha256 {
-            return Err(fail("插件包大小或 SHA-256 与集市目录不一致"));
+            return Err(fail(crate::tr!("插件包大小或 SHA-256 与集市目录不一致", "The plugin's size or SHA-256 doesn't match the market list")));
         }
         let package = decode_zip(&raw, self.allows_material())?;
         if !entry.matches(&package.manifest) {
-            return Err(fail("插件清单与集市目录不一致"));
+            return Err(fail(crate::tr!("插件清单与集市目录不一致", "The plugin manifest doesn't match the market list")));
         }
         Ok(package)
     }
@@ -343,7 +343,7 @@ impl Catalog {
     pub(super) fn cover_png(&self, entry: &Entry) -> Result<Vec<u8>> {
         self.load(entry)?
             .cover_png()
-            .ok_or_else(|| fail("插件 ZIP 缺少封面"))
+            .ok_or_else(|| fail(crate::tr!("插件 ZIP 缺少封面", "The plugin ZIP has no cover")))
     }
 
     pub(super) fn avatar_png(&self, name: &str) -> Option<CoverPng> {
@@ -419,7 +419,7 @@ fn read_limited(reader: impl Read, limit: u64) -> Result<Vec<u8>> {
     let mut bytes = Vec::new();
     reader.take(limit + 1).read_to_end(&mut bytes)?;
     if bytes.len() as u64 > limit {
-        return Err(fail("集市文件超过大小限制"));
+        return Err(fail(crate::tr!("集市文件超过大小限制", "The market file is too large")));
     }
     Ok(bytes)
 }
@@ -428,7 +428,7 @@ fn download(url: &Url, limit: u64) -> Result<Vec<u8>> {
     let (_, path) = url
         .path()
         .split_once("/contents/")
-        .ok_or_else(|| fail("集市下载地址无效"))?;
+        .ok_or_else(|| fail(crate::tr!("集市下载地址无效", "The market download address is invalid")))?;
     let builder = if url.scheme() == "https" {
         crate::updates::http_agent_builder().map_err(|message| fail(&message))?
     } else {
@@ -442,16 +442,16 @@ fn download(url: &Url, limit: u64) -> Result<Vec<u8>> {
         Ok(response) => response,
         Err(error) => {
             let (retry, detail) = market_failure(error);
-            let item = if path.ends_with(".zip") { "插件包" } else if path.ends_with(".json") { "集市目录" } else { "集市资源" };
+            let item = if path.ends_with(".zip") { crate::tr!("插件包", "Plugin package") } else if path.ends_with(".json") { crate::tr!("集市目录", "Market list") } else { crate::tr!("集市资源", "Market file") };
             if let Some(raw) = gitee_raw_url(url).filter(|_| retry) {
                 return download_gitee_raw(&agent, &raw, limit)
-                    .map_err(|error| fail(&format!("{item}下载失败（主接口{detail}，备用地址{error}）")));
+                    .map_err(|error| fail(&crate::tr!("{item}下载失败（主接口{detail}，备用地址{error}）", "{item} download failed (main address: {detail}; backup address: {error})";)));
             }
-            return Err(fail(&format!("{item}下载失败（{detail}）")));
+            return Err(fail(&crate::tr!("{item}下载失败（{detail}）", "{item} download failed ({detail})";)));
         }
     };
     if response.status() != 200 {
-        return Err(fail("集市下载地址发生非预期跳转"));
+        return Err(fail(crate::tr!("集市下载地址发生非预期跳转", "The market download was redirected unexpectedly")));
     }
     let encoded_limit = limit.div_ceil(3) * 4;
     // 为 JSON 元数据和 Base64 换行留出空间，读取前仍有固定上限。
@@ -476,17 +476,17 @@ fn market_failure(error: ureq::Error) -> (bool, String) {
     match error {
         ureq::Error::Status(status, response) => {
             let retry = matches!(status, 502 | 503 | 504) || gitee_rate_limited(status, response.into_reader());
-            (retry, format!("返回 HTTP {status}"))
+            (retry, crate::tr!("返回 HTTP {status}", "returned HTTP {status}";))
         }
         ureq::Error::Transport(error) => {
             let timed_out = error.source().and_then(|cause| cause.downcast_ref::<io::Error>())
                 .is_some_and(|cause| matches!(cause.kind(), io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock));
             let (retry, message) = match error.kind() {
-                _ if timed_out => (true, "连接超时"),
-                ErrorKind::Dns => (true, "域名解析失败"),
-                ErrorKind::ConnectionFailed | ErrorKind::Io => (true, "网络连接失败"),
-                ErrorKind::InvalidProxyUrl | ErrorKind::ProxyConnect | ErrorKind::ProxyUnauthorized => (false, "代理连接失败，请检查代理设置"),
-                _ => (false, "网络请求失败"),
+                _ if timed_out => (true, crate::tr!("连接超时", "connection timed out")),
+                ErrorKind::Dns => (true, crate::tr!("域名解析失败", "address lookup failed")),
+                ErrorKind::ConnectionFailed | ErrorKind::Io => (true, crate::tr!("网络连接失败", "network connection failed")),
+                ErrorKind::InvalidProxyUrl | ErrorKind::ProxyConnect | ErrorKind::ProxyUnauthorized => (false, crate::tr!("代理连接失败，请检查代理设置", "proxy connection failed; check your proxy settings")),
+                _ => (false, crate::tr!("网络请求失败", "network request failed")),
             };
             (retry, message.to_owned())
         }
@@ -511,7 +511,7 @@ fn is_https_host(url: &Url, host: &str) -> bool {
 }
 
 fn read_local_avatar(path: &Path) -> Result<Vec<u8>> {
-    let file = open_plain_file(path, "插件头像必须是测试集市同目录中的普通文件")?;
+    let file = open_plain_file(path, crate::tr!("插件头像必须是测试集市同目录中的普通文件", "The plugin avatar must be a regular file next to the test market"))?;
     read_limited(file, AVATAR_LIMIT)
 }
 
@@ -522,13 +522,13 @@ fn github_avatar_url(profile: &[u8], username: &str) -> Result<Url> {
         avatar_url: String,
     }
     let Profile { login, avatar_url } = serde_json::from_slice(profile)
-        .map_err(|_| fail("GitHub 未返回有效的作者头像信息"))?;
+        .map_err(|_| fail(crate::tr!("GitHub 未返回有效的作者头像信息", "GitHub didn't return valid avatar information")))?;
     let mut avatar_url = Url::parse(&avatar_url)
-        .map_err(|_| fail("GitHub 返回的头像地址无效"))?;
+        .map_err(|_| fail(crate::tr!("GitHub 返回的头像地址无效", "GitHub returned an invalid avatar address")))?;
     if !login.eq_ignore_ascii_case(username)
         || !is_https_host(&avatar_url, "avatars.githubusercontent.com")
     {
-        return Err(fail("GitHub 返回的账号或头像地址与请求不符"));
+        return Err(fail(crate::tr!("GitHub 返回的账号或头像地址与请求不符", "GitHub returned a different account or avatar address")));
     }
     avatar_url.set_query(Some("s=64"));
     Ok(avatar_url)
@@ -541,21 +541,21 @@ fn github_file(agent: &ureq::Agent, url: &Url, accept: &str, limit: u64) -> Resu
             if status == 429
                 || (status == 403 && response.header("X-RateLimit-Remaining") == Some("0"))
             {
-                return Err(fail("GitHub 请求次数已达上限，请稍后重试"));
+                return Err(fail(crate::tr!("GitHub 请求次数已达上限，请稍后重试", "GitHub's request limit was reached. Try again later")));
             }
-            return Err(fail(&format!("GitHub 返回 HTTP {status}")));
+            return Err(fail(&crate::tr!("GitHub 返回 HTTP {status}", "GitHub returned HTTP {status}";)));
         }
-        Err(_) => return Err(fail("无法连接 GitHub，请检查网络后重试")),
+        Err(_) => return Err(fail(crate::tr!("无法连接 GitHub，请检查网络后重试", "Couldn't connect to GitHub. Check your network and try again"))),
     };
     if response.status() != 200 {
-        return Err(fail("GitHub 头像请求发生非预期跳转"));
+        return Err(fail(crate::tr!("GitHub 头像请求发生非预期跳转", "The GitHub avatar request was redirected unexpectedly")));
     }
     read_limited(response.into_reader(), limit)
 }
 
 fn sync_author_avatar(path: &Path, id: &str, username: &str) -> Result<()> {
     if !valid_id(id) || !valid_github_login(username) {
-        return Err(fail("请填写有效的插件 ID 和 GitHub 用户名"));
+        return Err(fail(crate::tr!("请填写有效的插件 ID 和 GitHub 用户名", "Enter a valid plugin ID and GitHub username")));
     }
     let agent = ureq::AgentBuilder::new()
         .try_proxy_from_env(true)
@@ -625,13 +625,13 @@ fn download_gitee_raw(agent: &ureq::Agent, raw: &Url, limit: u64) -> Result<Vec<
         let target = response
             .header("Location")
             .and_then(|location| gitee_signed_location(raw, location))
-            .ok_or_else(|| fail("集市下载地址发生非预期跳转"))?;
+            .ok_or_else(|| fail(crate::tr!("集市下载地址发生非预期跳转", "The market download was redirected unexpectedly")))?;
         request(&target)?
     } else {
         response
     };
     if response.status() != 200 {
-        return Err(fail("集市下载地址发生非预期跳转"));
+        return Err(fail(crate::tr!("集市下载地址发生非预期跳转", "The market download was redirected unexpectedly")));
     }
     read_limited(response.into_reader(), limit)
 }
@@ -646,12 +646,12 @@ fn decode_gitee_file(body: &[u8], expected_path: &str, limit: u64) -> Result<Vec
         size: u64,
         content: String,
     }
-    let file: Content = serde_json::from_slice(body).map_err(|_| fail("集市接口未返回有效文件"))?;
+    let file: Content = serde_json::from_slice(body).map_err(|_| fail(crate::tr!("集市接口未返回有效文件", "The market didn't return a valid file")))?;
     if file.kind != "file" || file.encoding != "base64" || file.path != expected_path {
-        return Err(fail("集市返回的文件信息与请求不一致"));
+        return Err(fail(crate::tr!("集市返回的文件信息与请求不一致", "The market returned a different file than requested")));
     }
     if file.size > limit {
-        return Err(fail("集市文件超过大小限制"));
+        return Err(fail(crate::tr!("集市文件超过大小限制", "The market file is too large")));
     }
     let expected_encoded = (file.size.div_ceil(3) * 4) as usize;
     let encoded: Vec<_> = file
@@ -661,20 +661,20 @@ fn decode_gitee_file(body: &[u8], expected_path: &str, limit: u64) -> Result<Vec
         .take(expected_encoded + 1)
         .collect();
     if encoded.len() != expected_encoded {
-        return Err(fail("集市返回的文件大小不一致"));
+        return Err(fail(crate::tr!("集市返回的文件大小不一致", "The market returned a file with the wrong size")));
     }
     let bytes = STANDARD
         .decode(encoded)
-        .map_err(|_| fail("集市返回的文件编码无效"))?;
+        .map_err(|_| fail(crate::tr!("集市返回的文件编码无效", "The market returned a file with invalid encoding")))?;
     if bytes.len() as u64 != file.size {
-        return Err(fail("集市返回的文件大小不一致"));
+        return Err(fail(crate::tr!("集市返回的文件大小不一致", "The market returned a file with the wrong size")));
     }
     Ok(bytes)
 }
 
 fn read_catalog_zip(path: &Path) -> Result<Vec<u8>> {
     if !fs::symlink_metadata(path)?.is_file() || path.canonicalize()?.parent() != path.parent() {
-        return Err(fail("测试集市插件包必须是同目录的普通文件"));
+        return Err(fail(crate::tr!("测试集市插件包必须是同目录的普通文件", "Test market packages must be regular files in the same folder")));
     }
     read_limited(File::open(path)?, FONT_ZIP_LIMIT)
 }
@@ -685,22 +685,22 @@ fn supported(manifest: &Manifest, allow_material: bool) -> Result<()> {
         && !manifest.is_music_bar() && manifest.appearance_kind().is_none() && !material)
         || manifest.entry.contains('/')
     {
-        return Err(fail("集市支持入口在包根目录的脚本插件、外观资源包、快捷切换插件、邮箱视图、音乐歌词条和无线设备兼容包"));
+        return Err(fail(crate::tr!("集市支持入口在包根目录的脚本插件、外观资源包、快捷切换插件、邮箱视图、音乐歌词条和无线设备兼容包", "The market supports script plugins, appearance packs, page shortcuts, mail views, music lyrics bars and wireless device packs with their entry in the package root")));
     }
     Ok(())
 }
 
 fn decode_zip(raw: &[u8], allow_material: bool) -> Result<Package> {
     if raw.len() as u64 > FONT_ZIP_LIMIT {
-        return Err(fail("插件 ZIP 超过大小限制"));
+        return Err(fail(crate::tr!("插件 ZIP 超过大小限制", "The plugin ZIP is too large")));
     }
     let mut zip = ZipArchive::new(Cursor::new(raw))
-        .map_err(|error| fail(&format!("插件 ZIP 格式无效：{error}")))?;
+        .map_err(|error| fail(&crate::tr!("插件 ZIP 格式无效：{error}", "The plugin ZIP is invalid: {error}";)))?;
     if zip.has_duplicate_names()
         || zip.offset() != 0
         || zip.has_overlapping_entries()?
     {
-        return Err(fail("插件 ZIP 包含重复或无效文件"));
+        return Err(fail(crate::tr!("插件 ZIP 包含重复或无效文件", "The plugin ZIP has duplicate or invalid files")));
     }
     let manifest = Manifest::decode(&zip_text(&mut zip, "plugin.json", MANIFEST_LIMIT)?)?;
     supported(&manifest, allow_material)?;
@@ -708,13 +708,13 @@ fn decode_zip(raw: &[u8], allow_material: bool) -> Result<Package> {
     let font = manifest.has_capability("appearance.font");
     let pet_body = manifest.has_capability("appearance.pet-body");
     if canvas && raw.len() as u64 > CANVAS_ZIP_LIMIT {
-        return Err(fail("画布插件 ZIP 超过大小限制"));
+        return Err(fail(crate::tr!("画布插件 ZIP 超过大小限制", "The canvas plugin ZIP is too large")));
     }
     if !canvas && !font && raw.len() as u64 > ZIP_LIMIT {
-        return Err(fail("插件 ZIP 超过 832 KiB"));
+        return Err(fail(crate::tr!("插件 ZIP 超过 832 KiB", "The plugin ZIP is over 832 KiB")));
     }
     if !canvas && !font && !pet_body && zip.len() != 3 + manifest.data.len() {
-        return Err(fail("插件 ZIP 只能包含清单、入口、封面和声明的数据文件"));
+        return Err(fail(crate::tr!("插件 ZIP 只能包含清单、入口、封面和声明的数据文件", "A plugin ZIP can only contain the manifest, entry, cover and declared data files")));
     }
     let mut images = Vec::new();
     if canvas {
@@ -737,7 +737,7 @@ fn decode_zip(raw: &[u8], allow_material: bool) -> Result<Package> {
     package.settings_info_rows()?;
     package.read_pet_body(|name, limit| zip_bytes(&mut zip, name, limit))?;
     if pet_body && zip.len() != 3 + package.pet_body_images.len() {
-        return Err(fail("吉祥物 ZIP 包含未声明的文件"));
+        return Err(fail(crate::tr!("吉祥物 ZIP 包含未声明的文件", "The mascot ZIP has undeclared files")));
     }
     package.canvas_images = super::canvas_images::decode_all(images, |name, remaining| {
         zip_bytes(&mut zip, name, remaining)
@@ -746,7 +746,7 @@ fn decode_zip(raw: &[u8], allow_material: bool) -> Result<Package> {
         let licenses: Vec<_> = super::font_assets::LICENSES.into_iter()
             .filter(|name| zip.by_name(name).is_ok()).collect();
         if zip.len() != 3 + package.data.len() + entry.files().count() + licenses.len() {
-            return Err(fail("字体 ZIP 包含未声明的文件"));
+            return Err(fail(crate::tr!("字体 ZIP 包含未声明的文件", "The font ZIP has undeclared files")));
         }
         package.font_assets = super::font_assets::read(entry, licenses.into_iter(), package.font_base_size()?, |name, limit| {
             zip_bytes(&mut zip, name, limit)
@@ -761,20 +761,20 @@ fn validate_material(package: &Package) -> Result<()> {
         #[cfg(all(windows, feature = "sdk-material"))]
         crate::material::validate_plugin_shader(&package.source).map_err(|error| fail(&error))?;
         #[cfg(not(all(windows, feature = "sdk-material")))]
-        return Err(fail("当前版本未启用 GPU 材质支持"));
+        return Err(fail(crate::tr!("当前版本未启用 GPU 材质支持", "This version doesn't include GPU material support")));
     }
     Ok(())
 }
 
 fn zip_text(zip: &mut ZipArchive<Cursor<&[u8]>>, name: &str, limit: u64) -> Result<String> {
     String::from_utf8(zip_bytes(zip, name, limit)?)
-        .map_err(|_| fail(&format!("插件 ZIP 中的 {name} 必须使用 UTF-8")))
+        .map_err(|_| fail(&crate::tr!("插件 ZIP 中的 {name} 必须使用 UTF-8", "{name} in the plugin ZIP must use UTF-8";)))
 }
 
 fn zip_bytes(zip: &mut ZipArchive<Cursor<&[u8]>>, name: &str, limit: u64) -> Result<Vec<u8>> {
     let file = zip
         .by_name(name)
-        .map_err(|_| fail(&format!("插件 ZIP 缺少 {name}")))?;
+        .map_err(|_| fail(&crate::tr!("插件 ZIP 缺少 {name}", "The plugin ZIP is missing {name}";)))?;
     if file.name_raw() != name.as_bytes()
         || !file.is_file()
         || file
@@ -782,9 +782,7 @@ fn zip_bytes(zip: &mut ZipArchive<Cursor<&[u8]>>, name: &str, limit: u64) -> Res
             .is_some_and(|mode| !matches!(mode & 0o170000, 0 | 0o100000))
         || file.size() > limit
     {
-        return Err(fail(&format!(
-            "插件 ZIP 中的 {name} 必须是大小合规的普通文件"
-        )));
+        return Err(fail(&crate::tr!("插件 ZIP 中的 {name} 必须是大小合规的普通文件", "{name} in the plugin ZIP must be a regular file within the size limit";)));
     }
     read_limited(file, limit)
 }
@@ -804,20 +802,17 @@ fn smoke(package: &Package) -> Result<()> {
     package
         .render(&values, &Value::Null, &today)
         .map_err(|error| {
-            fail(&format!(
-                "入口 {} 的 refresh 自检失败：{error}",
-                package.manifest.entry
-            ))
+            fail(&crate::tr!("入口 {} 的 refresh 自检失败：{error}", "The refresh check of {} failed: {error}"; package.manifest.entry))
         })?;
     Ok(())
 }
 
 fn checked_project(path: &Path) -> Result<Package> {
     if path.file_name().and_then(|name| name.to_str()) != Some("plugin.json") {
-        return Err(fail("请指定插件根目录的 plugin.json"));
+        return Err(fail(crate::tr!("请指定插件根目录的 plugin.json", "Choose plugin.json in the plugin's root folder")));
     }
     let package =
-        Package::read(path).map_err(|error| fail(&format!("{}：{error}", path.display())))?;
+        Package::read(path).map_err(|error| fail(&crate::tr!("{}：{error}", "{}: {error}"; path.display())))?;
     supported(&package.manifest, true)?;
     smoke(&package)?;
     Ok(package)
@@ -826,41 +821,38 @@ fn checked_project(path: &Path) -> Result<Package> {
 pub(super) fn validate_project(path: &Path) -> Result<String> {
     let package = checked_project(path)?;
     validate_material(&package)?;
-    Ok(format!(
-        "{} v{} 校验通过",
-        package.manifest.id, package.manifest.version
-    ))
+    Ok(crate::tr!("{} v{} 校验通过", "{} v{} passed the check"; package.manifest.id, package.manifest.version))
 }
 
 pub(super) fn test_project(path: &Path, mock_path: Option<&Path>) -> Result<String> {
     if path.file_name().and_then(|name| name.to_str()) != Some("plugin.json") {
-        return Err(fail("请指定插件根目录的 plugin.json"));
+        return Err(fail(crate::tr!("请指定插件根目录的 plugin.json", "Choose plugin.json in the plugin's root folder")));
     }
     let manifest: Value = serde_json::from_str(&bounded(path, MANIFEST_LIMIT)?)?;
     let report = devtools::capability_report(&manifest);
     let package = Package::read(path)
-        .map_err(|error| fail(&format!("{}：{error}\n{report}", path.display())))?;
+        .map_err(|error| fail(&crate::tr!("{}：{error}\n{report}", "{}: {error}\n{report}"; path.display())))?;
     let manifest = &package.manifest;
-    let heading = format!("{} v{} 校验通过\n{report}", manifest.id, manifest.version);
+    let heading = crate::tr!("{} v{} 校验通过\n{report}", "{} v{} passed the check\n{report}"; manifest.id, manifest.version);
     if manifest.runtime != "js" {
         if mock_path.is_some() {
-            return Err(fail("模拟输入只适用于 JavaScript 插件"));
+            return Err(fail(crate::tr!("模拟输入只适用于 JavaScript 插件", "Mock input only works with JavaScript plugins")));
         }
         validate_material(&package)
-            .map_err(|error| fail(&format!("{}：{error}\n{report}", path.display())))?;
+            .map_err(|error| fail(&crate::tr!("{}：{error}\n{report}", "{}: {error}\n{report}"; path.display())))?;
         return Ok(heading);
     }
     package.check_file_drop_entry()
-        .map_err(|error| fail(&format!("{}：{error}\n{report}", path.display())))?;
+        .map_err(|error| fail(&crate::tr!("{}：{error}\n{report}", "{}: {error}\n{report}"; path.display())))?;
     let mut mock = mock_path
         .map(|path| serde_json::from_str::<devtools::MockInput>(&bounded(path, 2 * 1024 * 1024)?)
-            .map_err(|error| fail(&format!("模拟输入 {} 无效：{error}", path.display()))))
+            .map_err(|error| fail(&crate::tr!("模拟输入 {} 无效：{error}", "The mock input {} is invalid: {error}"; path.display()))))
         .transpose()?
         .unwrap_or_default();
     let values = package.settings_values(mock.settings.as_ref().unwrap_or(&Values::new()));
     let clock = match mock.now {
         Some(now) => chrono::DateTime::from_timestamp_millis(now)
-            .ok_or_else(|| fail("模拟输入 now 超出 Unix 毫秒时间戳的范围"))?
+            .ok_or_else(|| fail(crate::tr!("模拟输入 now 超出 Unix 毫秒时间戳的范围", "The mock input now is outside the Unix millisecond range")))?
             .with_timezone(&chrono::Local),
         None => chrono::Local::now(),
     };
@@ -874,10 +866,10 @@ pub(super) fn test_project(path: &Path, mock_path: Option<&Path>) -> Result<Stri
     );
     let elapsed = started.elapsed().as_secs_f64() * 1000.0;
     let logs = if lines.is_empty() { String::new() } else {
-        format!("\n脚本日志\n{}", lines.join("\n"))
+        crate::tr!("\n脚本日志\n{}", "\nScript log\n{}"; lines.join("\n"))
     };
     let (_, raw) = run.map_err(|error| fail(&format!("{error}\n{report}{logs}")))?;
-    Ok(format!("{heading}\nrefresh 用时 {elapsed:.2} ms\n{raw}{logs}"))
+    Ok(crate::tr!("{heading}\nrefresh 用时 {elapsed:.2} ms\n{raw}{logs}", "{heading}\nrefresh took {elapsed:.2} ms\n{raw}{logs}";))
 }
 
 pub(super) fn create_template(
@@ -888,23 +880,24 @@ pub(super) fn create_template(
 ) -> Result<PathBuf> {
     let (id, name, author) = (id.trim(), name.trim(), author.trim());
     if !valid_id(id) {
-        return Err(fail("插件 ID 格式应类似 xiaoming.payday，最多 64 个字符"));
+        return Err(fail(crate::tr!("插件 ID 格式应类似 xiaoming.payday，最多 64 个字符", "The plugin ID should look like alex.payday, up to 64 characters")));
     }
     if name.is_empty() || name.chars().count() > 80 {
-        return Err(fail("插件名称需要 1 到 80 个字符"));
+        return Err(fail(crate::tr!("插件名称需要 1 到 80 个字符", "The plugin name must be 1 to 80 characters")));
     }
     if author.is_empty() || author.chars().count() > 80 {
-        return Err(fail("作者名称需要 1 到 80 个字符"));
+        return Err(fail(crate::tr!("作者名称需要 1 到 80 个字符", "The author name must be 1 to 80 characters")));
     }
 
-    let mut manifest = Manifest::decode(include_str!("examples/payday/plugin.json"))?;
+    let english = crate::locale::is_english();
+    let mut manifest = Manifest::decode(if english { include_str!("examples/payday/en/plugin.json") } else { include_str!("examples/payday/plugin.json") })?;
     manifest.id = id.into();
     manifest.name = name.into();
     manifest.author = author.into();
     let bytes = serde_json::to_vec_pretty(&manifest)?;
     let files: [(&str, &[u8]); 4] = [
         ("plugin.json", &bytes),
-        ("main.js", include_bytes!("examples/payday/main.js")),
+        ("main.js", if english { include_bytes!("examples/payday/en/main.js") } else { include_bytes!("examples/payday/main.js") }),
         (COVER_FILE, include_bytes!("examples/payday/cover.png")),
         ("LICENSE", include_bytes!("examples/payday/LICENSE")),
     ];
@@ -912,7 +905,7 @@ pub(super) fn create_template(
     let project = parent.join(id);
     let path = target_path(&project)?;
     if fs::symlink_metadata(&path).is_ok() {
-        return Err(fail("同名文件或目录已存在，请更换插件 ID 或保存位置"));
+        return Err(fail(crate::tr!("同名文件或目录已存在，请更换插件 ID 或保存位置", "A file or folder with this name exists. Change the plugin ID or location")));
     }
     let tmp = loop {
         let tmp = temporary_sibling(&path);
@@ -932,10 +925,7 @@ pub(super) fn create_template(
             let _ = fs::remove_file(tmp.join(name));
         }
         let _ = fs::remove_dir(&tmp);
-        return Err(fail(&format!(
-            "无法创建插件目录 {}：{error}",
-            project.display()
-        )));
+        return Err(fail(&crate::tr!("无法创建插件目录 {}：{error}", "Couldn't create the plugin folder {}: {error}"; project.display())));
     }
     Ok(project.join("plugin.json"))
 }
@@ -943,7 +933,7 @@ pub(super) fn create_template(
 fn target_path(path: &Path) -> io::Result<PathBuf> {
     let filename = path
         .file_name()
-        .ok_or_else(|| io::Error::other("缺少目标文件名"))?;
+        .ok_or_else(|| io::Error::other(crate::tr!("缺少目标文件名", "The file name is missing")))?;
     let directory = path
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
@@ -1027,18 +1017,18 @@ pub(super) fn write_new(path: &Path, bytes: &[u8]) -> io::Result<()> {
 
 fn set_author_avatar(path: &Path, id: &str, raw: &[u8]) -> Result<()> {
     if raw.len() as u64 > AVATAR_LIMIT {
-        return Err(fail("作者头像不能超过 64 KiB"));
+        return Err(fail(crate::tr!("作者头像不能超过 64 KiB", "The author avatar must be 64 KiB or smaller")));
     }
-    CoverPng::decode(raw.to_vec()).map_err(|_| fail("作者头像必须是完整的 PNG 图片"))?;
+    CoverPng::decode(raw.to_vec()).map_err(|_| fail(crate::tr!("作者头像必须是完整的 PNG 图片", "The author avatar must be a complete PNG image")))?;
     let path = target_path(path)?;
     let _lock = lock_catalog(&path)?;
-    let file = open_plain_file(&path, "测试集市目录必须是普通文件")?;
+    let file = open_plain_file(&path, crate::tr!("测试集市目录必须是普通文件", "The test market list must be a regular file"))?;
     let mut catalog = Catalog::parse(path.clone(), None, &read_limited(file, CATALOG_LIMIT)?)?;
     let entry = catalog
         .entries
         .iter_mut()
         .find(|entry| entry.id == id)
-        .ok_or_else(|| fail("测试集市没有这个插件"))?;
+        .ok_or_else(|| fail(crate::tr!("测试集市没有这个插件", "The test market doesn't have this plugin")))?;
     let name = format!("avatar-{}.png", sha256(raw));
     let avatar_path = path.with_file_name(&name);
     entry.presentation.get_or_insert_with(Presentation::default).author_avatar = Some(name);
@@ -1047,7 +1037,7 @@ fn set_author_avatar(path: &Path, id: &str, raw: &[u8]) -> Result<()> {
         plugins: catalog.entries,
     })?;
     if updated.len() as u64 > CATALOG_LIMIT {
-        return Err(fail("测试集市目录超过大小限制"));
+        return Err(fail(crate::tr!("测试集市目录超过大小限制", "The test market list is too large")));
     }
     let created = match write_new(&avatar_path, raw) {
         Ok(()) => true,
@@ -1057,13 +1047,13 @@ fn set_author_avatar(path: &Path, id: &str, raw: &[u8]) -> Result<()> {
         {
             false
         }
-        Err(error) => return Err(fail(&format!("无法保存作者头像：{error}"))),
+        Err(error) => return Err(fail(&crate::tr!("无法保存作者头像：{error}", "Couldn't save the author avatar: {error}";))),
     };
     if let Err(error) = crate::model::atomic_write(&path, &updated) {
         if created {
             let _ = fs::remove_file(&avatar_path);
         }
-        return Err(fail(&format!("测试集市目录更新失败：{error}")));
+        return Err(fail(&crate::tr!("测试集市目录更新失败：{error}", "Couldn't update the test market list: {error}";)));
     }
     Ok(())
 }
@@ -1077,7 +1067,7 @@ pub(super) fn pack(manifest_path: &Path, output: &Path) -> Result<()> {
     zip.start_file(&package.manifest.entry, options)?;
     zip.write_all(package.source.as_bytes())?;
     zip.start_file(COVER_FILE, options)?;
-    let cover = package.cover.as_ref().ok_or_else(|| fail("缺少插件封面"))?;
+    let cover = package.cover.as_ref().ok_or_else(|| fail(crate::tr!("缺少插件封面", "The plugin cover is missing")))?;
     zip.write_all(cover.bytes())?;
     for (name, text) in &package.data {
         zip.start_file(name, options)?;
@@ -1102,7 +1092,7 @@ pub(super) fn pack(manifest_path: &Path, output: &Path) -> Result<()> {
     let raw = zip.finish()?.into_inner();
     decode_zip(&raw, true)?;
     write_new(output, &raw)
-        .map_err(|error| fail(&format!("无法创建 ZIP {}：{error}", output.display())))?;
+        .map_err(|error| fail(&crate::tr!("无法创建 ZIP {}：{error}", "Couldn't create the ZIP {}: {error}"; output.display())))?;
     Ok(())
 }
 
@@ -1134,17 +1124,17 @@ pub(super) fn submit(input: &Path, path: &Path) -> Result<()> {
             let catalog = Catalog::open(&path)?;
             (catalog.entries, catalog.publications)
         }
-        Ok(_) => return Err(fail("测试集市目录必须是普通文件")),
+        Ok(_) => return Err(fail(crate::tr!("测试集市目录必须是普通文件", "The test market list must be a regular file"))),
         Err(error) if error.kind() == io::ErrorKind::NotFound => (Vec::new(), Publications::new()),
         Err(error) => return Err(error.into()),
     };
     let zip_path = entry.path_in(&path);
     let first_publication = if let Some(old) = plugins.iter_mut().find(|old| old.id == entry.id) {
         if compare_versions(&entry.version, &old.version) != Some(Ordering::Greater) {
-            return Err(fail("提交版本必须高于测试集市已有版本"));
+            return Err(fail(crate::tr!("提交版本必须高于测试集市已有版本", "The version must be higher than the one in the test market")));
         }
         if old.revokes(&entry.version) {
-            return Err(fail("此插件版本已撤回"));
+            return Err(fail(crate::tr!("此插件版本已撤回", "This plugin version was withdrawn")));
         }
         if let Some(mut presentation) = old.presentation.take() {
             presentation.updated_on = Some(updated_on);
@@ -1164,7 +1154,7 @@ pub(super) fn submit(input: &Path, path: &Path) -> Result<()> {
         plugins,
     })?;
     if catalog.len() as u64 > CATALOG_LIMIT {
-        return Err(fail("测试集市目录超过大小限制"));
+        return Err(fail(crate::tr!("测试集市目录超过大小限制", "The test market list is too large")));
     }
     let created = match write_new(&zip_path, &raw) {
         Ok(()) => true,
@@ -1175,7 +1165,7 @@ pub(super) fn submit(input: &Path, path: &Path) -> Result<()> {
             // 上次在写入目录前退出，可继续提交字节完全相同的版本包。
             false
         }
-        Err(error) => return Err(fail(&format!("无法保存不可覆盖的版本 ZIP：{error}"))),
+        Err(error) => return Err(fail(&crate::tr!("无法保存不可覆盖的版本 ZIP：{error}", "Couldn't save the version ZIP, which can't be overwritten: {error}";))),
     };
     let save = || -> Result<()> {
         if let Some(id) = first_publication {
@@ -1190,7 +1180,7 @@ pub(super) fn submit(input: &Path, path: &Path) -> Result<()> {
         if created {
             let _ = fs::remove_file(&zip_path);
         }
-        return Err(fail(&format!("测试集市目录提交失败：{error}")));
+        return Err(fail(&crate::tr!("测试集市目录提交失败：{error}", "Couldn't submit to the test market list: {error}";)));
     }
     Ok(())
 }
@@ -1216,20 +1206,20 @@ pub(in crate::sdk_spike) fn author_command(args: &[OsString]) -> Option<ExitCode
             test_project(Path::new(manifest), Some(Path::new(mock)))
         }
         ("--plugin-pack", [manifest, output]) => pack(Path::new(manifest), Path::new(output))
-            .map(|_| format!("已生成插件包 {}", Path::new(output).display())),
+            .map(|_| crate::tr!("已生成插件包 {}", "Created the plugin package {}"; Path::new(output).display())),
         ("--plugin-submit", [zip, catalog]) => submit(Path::new(zip), Path::new(catalog))
-            .map(|_| format!("已提交到测试集市 {}", Path::new(catalog).display())),
+            .map(|_| crate::tr!("已提交到测试集市 {}", "Submitted to the test market {}"; Path::new(catalog).display())),
         ("--plugin-avatar", [catalog, id, username]) => sync_author_avatar(
             Path::new(catalog),
             id.to_str().unwrap_or_default(),
             username.to_str().unwrap_or_default(),
         )
-        .map(|_| "已更新测试集市作者头像".into()),
+        .map(|_| crate::tr!("已更新测试集市作者头像", "Updated the author avatar in the test market").into()),
         _ => Err(fail(match operation {
-            "--plugin-test" => "用法：--plugin-test <plugin.json> [--input <mock.json>]",
-            "--plugin-pack" => "用法：--plugin-pack <plugin.json> <输出 ZIP>",
-            "--plugin-avatar" => "用法：--plugin-avatar <catalog.json> <插件 ID> <GitHub 用户名>",
-            _ => "用法：--plugin-submit <插件 ZIP> <catalog.json>",
+            "--plugin-test" => crate::tr!("用法：--plugin-test <plugin.json> [--input <mock.json>]", "Usage: --plugin-test <plugin.json> [--input <mock.json>]"),
+            "--plugin-pack" => crate::tr!("用法：--plugin-pack <plugin.json> <输出 ZIP>", "Usage: --plugin-pack <plugin.json> <output ZIP>"),
+            "--plugin-avatar" => crate::tr!("用法：--plugin-avatar <catalog.json> <插件 ID> <GitHub 用户名>", "Usage: --plugin-avatar <catalog.json> <plugin ID> <GitHub username>"),
+            _ => crate::tr!("用法：--plugin-submit <插件 ZIP> <catalog.json>", "Usage: --plugin-submit <plugin ZIP> <catalog.json>"),
         })),
     };
     Some(match result {

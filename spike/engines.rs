@@ -56,7 +56,7 @@ pub enum Engine {
 impl Engine {
     pub fn load(kind: &str, bytes: &[u8], bridge: Rc<Bridge>) -> Result<Self> {
         if bytes.len() > 256 * 1024 {
-            return Err(fail("插件超过 256 KiB"));
+            return Err(fail(crate::tr!("插件超过 256 KiB", "The plugin is over 256 KiB")));
         }
         match kind {
             #[cfg(feature = "sdk-js")]
@@ -135,7 +135,7 @@ impl Engine {
                 let instance = linker.instantiate(&mut store, &module)?.start(&mut store)?;
                 Ok(Self::Wasm { store, instance })
             }
-            _ => Err(fail("构建没有启用所选运行环境")),
+            _ => Err(fail(crate::tr!("构建没有启用所选运行环境", "This build doesn't include the selected runtime"))),
         }
     }
     pub fn call(&mut self, target: i32, today: i32, fault: Option<i32>) -> Result<i32> {

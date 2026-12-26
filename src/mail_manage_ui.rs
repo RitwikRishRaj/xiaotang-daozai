@@ -168,7 +168,7 @@ impl App{
         if !self.mail.accounts.iter().any(|a|a==&request.account){return;}
         let snapshot=match done.result{Ok(s)=>s,Err(error)=>{
             self.mail.manage.errors.push(crate::tr!("{}：{error}", "{}: {error}";request.account.email));
-            self.mail.manage.message=self.mail.manage.errors.join("；");return;
+            self.mail.manage.message=self.mail.manage.errors.join(crate::tr!("；", "; "));return;
         }};
         let changed=self.mail.manage.data.get(&(email.clone(),request.folder)).is_some_and(|s|s.validity!=snapshot.validity);
         let mut snapshot=snapshot;
@@ -210,7 +210,7 @@ impl App{
         self.mail.privacy.retain(self.mail.recent.iter().chain(&self.mail.manage.trash).chain(&self.mail.reading));
         self.mail.manage.identities.insert(email.clone(),request.account);
         self.mail.manage.data.insert((email,request.folder),snapshot);
-        if !self.mail.manage.errors.is_empty(){self.mail.manage.message=self.mail.manage.errors.join("；");}
+        if !self.mail.manage.errors.is_empty(){self.mail.manage.message=self.mail.manage.errors.join(crate::tr!("；", "; "));}
     }
     pub(crate) fn mail_open(&mut self,item:&Item){
         self.mail.open_uid=Some((item.account.clone(),item.uid));

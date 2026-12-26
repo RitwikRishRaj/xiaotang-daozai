@@ -124,7 +124,7 @@ impl Connect {
         std::thread::spawn(move||{let result=(||{
             let session=if let Some(header)=header{Session{email:email(&address)?,cookie:cookie(&header)?}}else{
                 #[cfg(windows)]{browser::login(&address,&stopped)?}
-                #[cfg(not(windows))]{return Err("Chrome 原生连接暂仅支持 Windows，可使用手动 Cookie 连接".into());}
+                #[cfg(not(windows))]{return Err(crate::tr!("Chrome 原生连接暂仅支持 Windows，可使用手动 Cookie 连接", "Connecting through Chrome only works on Windows. You can connect with a cookie instead").into());}
             };
             if stopped.load(Ordering::Relaxed){return Err(crate::tr!("已取消 Gemini 连接", "Gemini connection canceled").into());}
             if expected.as_deref().is_some_and(|s|s!=slot(&session.email)){return Err(crate::tr!("当前浏览器是另一个 Google 账号，请切回原账号后重新连接", "The browser is on a different Google account. Switch back to the original account and reconnect").into());}

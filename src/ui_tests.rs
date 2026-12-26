@@ -5229,6 +5229,38 @@ fn wheel_handles_small_deltas_without_skipping_pages_on_bursts(){
     assert_eq!(h.app.page,2,"一次连续滚动不能瞬间跳过多个页面");
 }
 
+/// A two-finger swipe as Windows sends it: small wheel steps that grow, then fade out for a while after the fingers lift.
+#[cfg(test)]
+fn touchpad_swipe(h:&mut H,sign:f32) {
+    let steps=[4,9,17,28,41,52,47,39,33,28,24,20,17,15,12,10,9,7,6,5,4,4,3,3,2,2,2,1,1,1,1,1];
+    for units in steps {h.wheel(sign*units as f32/3.0);}
+}
+
+#[test]
+fn one_touchpad_swipe_turns_one_page() {
+    let _g=ENV_LOCK.lock().unwrap_or_else(|e|e.into_inner());let mut h=H::new();
+    h.app.shelf.items.clear();h.app.todos.items.clear();
+    h.hover(Pos2::new(WIN_W/2.0,12.0),1.0);h.hover(H::local(210.0,18.0),0.3);
+    touchpad_swipe(&mut h,-1.0);
+    assert_eq!(h.app.page,1,"the fading tail of one swipe must not turn more pages");
+    h.hover(H::local(210.0,18.0),0.2);
+    touchpad_swipe(&mut h,-1.0);
+    assert_eq!(h.app.page,2,"a second swipe turns the next page");
+    // Straight back without a pause.
+    touchpad_swipe(&mut h,1.0);
+    assert_eq!(h.app.page,1,"changing direction starts a new swipe");
+    // A quick second swipe that starts while the first is still fading.
+    h.hover(H::local(210.0,18.0),0.4);
+    for units in [6,20,45,50,40,30,22,16,12,9,7,5,4,3,3,2,2,2,2,2,2,2] {h.wheel(-units as f32/3.0);}
+    assert_eq!(h.app.page,2);
+    touchpad_swipe(&mut h,-1.0);
+    assert_eq!(h.app.page,3,"a new push during the fade is a new swipe");
+    // A mouse wheel still turns a page per notch.
+    h.hover(H::local(210.0,18.0),0.4);
+    h.wheel(-40.0);h.hover(H::local(210.0,18.0),0.1);h.wheel(-40.0);
+    assert_eq!(h.app.page,5);
+}
+
 #[test]
 fn navigation_wraps_between_default_pages_and_notification_settings_remain_accessible() {
     let _g=ENV_LOCK.lock().unwrap_or_else(|e|e.into_inner());let mut h=H::new();
@@ -12960,9 +12992,17 @@ fn settings_gallery(){
     let (w,hgt)=(width,2400.0f32);
     let scale=1.5f32;
     for (mode,dark) in [(SettingsTheme::Dark,true),(SettingsTheme::Light,false)] {
-        for tab in [0usize,13,14,10,1,2,4,6,7,8,11,12,9] {
+        for tab in [0usize,13,14,10,1,2,4,6,7,8,11,12,15,9,crate::extras::SETTINGS_TAB_PLUGINS] {
+            if std::env::var("DAOZAI_SETTINGS_TABS").is_ok_and(|tabs|!tabs.split(',').any(|t|t==tab.to_string())) {continue;}
             let mut h=H::new();h.app.open_settings();h.ctx.set_embed_viewports(false);
             h.quota_accounts(2);
+            // DAOZAI_PREVIEW_OPEN 导出英文界面，并展开所有菜单和插件教程。
+            if std::env::var_os("DAOZAI_PREVIEW_OPEN").is_some() {
+                crate::locale::set(crate::locale::Language::English);
+                h.app.performance.latest.gpu_name="AMD Radeon(TM) Graphics".into();
+                if tab==0 {h.ctx.memory_mut(|m|m.set_everything_is_visible(true));}
+                if tab==crate::extras::SETTINGS_TAB_PLUGINS {h.ctx.data_mut(|d|d.insert_temp(egui::Id::new("plugin-guide").with("opened"),0.0_f64));}
+            }
             h.app.settings.settings_theme=mode;h.app.settings_tab=tab;
             if tab==6 {
                 h.app.settings.wechat_notifications=true;

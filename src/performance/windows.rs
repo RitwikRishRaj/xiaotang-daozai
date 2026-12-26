@@ -25,6 +25,7 @@ mod cpu_native;
 mod cpu_temperature;
 pub(super) use cpu_native::pause_probe;
 pub(crate) use cpu_native::{start_cpu_probe, NATIVE_CPU_AVAILABLE};
+pub(crate) use cpu_temperature::core_temp_running;
 mod gpu_power;
 
 type Interfaces = HashMap<u64, [u64; 2]>;

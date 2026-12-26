@@ -52,6 +52,13 @@ const MAPPING_NAMES: [PCWSTR; 4] = [
     w!("Global\\CoreTempMappingObject"),
 ];
 
+/// Core Temp shares its readings only while it is running.
+pub(crate) fn core_temp_running() -> bool {
+    MAPPING_NAMES.iter().any(|&name| unsafe {
+        OpenFileMappingW(FILE_MAP_READ.0, false, name).is_ok_and(|mapping| CloseHandle(mapping).is_ok())
+    })
+}
+
 pub(super) fn read() -> Option<f32> {
     read_first_temperature(&MAPPING_NAMES, read_mapping)
 }

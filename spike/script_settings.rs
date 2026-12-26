@@ -142,7 +142,7 @@ pub(super) fn valid_field(field: &Field, value: &str) -> bool {
 /// 值不合规时的中文说明，保存报错和设置界面即时提示共用，避免只回一句通用提示。
 pub(super) fn invalid_reason(field: &Field, value: &str) -> Option<String> {
     if !declaration_ok(field) {
-        return Some("设置声明有误，请反馈给插件作者".to_owned());
+        return Some(crate::tr!("设置声明有误，请反馈给插件作者", "This setting is declared incorrectly. Please tell the plugin author").to_owned());
     }
     if valid_field(field, value) {
         return None;
@@ -150,55 +150,55 @@ pub(super) fn invalid_reason(field: &Field, value: &str) -> Option<String> {
     Some(match field.kind.as_str() {
         "text" => {
             if value.trim().is_empty() {
-                "不能为空".to_owned()
+                crate::tr!("不能为空", "can't be empty").to_owned()
             } else if value.chars().count() > 80 {
-                format!("最多 80 个字符（当前 {} 个）", value.chars().count())
+                crate::tr!("最多 80 个字符（当前 {} 个）", "is limited to 80 characters (now {})"; value.chars().count())
             } else {
-                "含有不允许的控制字符".to_owned()
+                crate::tr!("含有不允许的控制字符", "contains control characters that aren't allowed").to_owned()
             }
         }
-        "date" => "按 2026-01-01 这样的日期填写".to_owned(),
-        "switch" => "只能是 true 或 false".to_owned(),
-        "choice" => "请从选项里选一个".to_owned(),
-        "number" => "数值超出允许范围".to_owned(),
-        "time" => "按 08:30 这样的时间填写".to_owned(),
-        "timezone" => "时区名称无法识别".to_owned(),
-        "icon" => "图标路径无法识别".to_owned(),
-        "color" => "颜色值无法识别".to_owned(),
-        "weekdays" => "星期只能是 1 到 7".to_owned(),
+        "date" => crate::tr!("按 2026-01-01 这样的日期填写", "must be a date like 2026-01-01").to_owned(),
+        "switch" => crate::tr!("只能是 true 或 false", "must be true or false").to_owned(),
+        "choice" => crate::tr!("请从选项里选一个", "must be one of the options").to_owned(),
+        "number" => crate::tr!("数值超出允许范围", "is out of range").to_owned(),
+        "time" => crate::tr!("按 08:30 这样的时间填写", "must be a time like 08:30").to_owned(),
+        "timezone" => crate::tr!("时区名称无法识别", "isn't a known time zone").to_owned(),
+        "icon" => crate::tr!("图标路径无法识别", "isn't a valid icon path").to_owned(),
+        "color" => crate::tr!("颜色值无法识别", "isn't a valid color").to_owned(),
+        "weekdays" => crate::tr!("星期只能是 1 到 7", "must use weekdays from 1 to 7").to_owned(),
         "list" => list_reason(field, value),
-        _ => "格式不正确".to_owned(),
+        _ => crate::tr!("格式不正确", "has the wrong format").to_owned(),
     })
 }
 
 fn list_reason(field: &Field, value: &str) -> String {
     let (Some(children), Some(max)) = (&field.item, field.max_items) else {
-        return "列表设置不完整".to_owned();
+        return crate::tr!("列表设置不完整", "list setting is incomplete").to_owned();
     };
     let Ok(rows) = serde_json::from_str::<Vec<Values>>(value) else {
-        return "列表内容已损坏，删掉有问题的行后重新添加".to_owned();
+        return crate::tr!("列表内容已损坏，删掉有问题的行后重新添加", "list is damaged. Delete the faulty rows and add them again").to_owned();
     };
     if rows.len() > max {
-        return format!("最多 {max} 行（当前 {} 行）", rows.len());
+        return crate::tr!("最多 {max} 行（当前 {} 行）", "is limited to {max} rows (now {})"; rows.len());
     }
     for (index, row) in rows.iter().enumerate() {
         for child in children {
             let Some(item) = row.get(&child.key) else {
-                return format!("第 {} 行缺少「{}」", index + 1, child.label);
+                return crate::tr!("第 {} 行缺少「{}」", "row {} is missing “{}”"; index + 1, child.label);
             };
             if let Some(reason) = invalid_reason(child, item) {
-                return format!("第 {} 行的「{}」{reason}", index + 1, child.label);
+                return crate::tr!("第 {} 行的「{}」{reason}", "row {}: “{}” {reason}"; index + 1, child.label);
             }
         }
     }
-    "列表内容不符合格式".to_owned()
+    crate::tr!("列表内容不符合格式", "list has the wrong format").to_owned()
 }
 
 /// 找到第一处不合规的设置，返回字段本身和说明。
 pub(super) fn invalid_setting<'a>(fields: &'a [Field], values: &Values) -> Option<(&'a Field, String)> {
     fields.iter().find_map(|field| match values.get(&field.key) {
         Some(value) => invalid_reason(field, value).map(|reason| (field, reason)),
-        None => Some((field, "没有填写".to_owned())),
+        None => Some((field, crate::tr!("没有填写", "is empty").to_owned())),
     })
 }
 
@@ -261,21 +261,21 @@ pub(super) fn split_output(raw: &str) -> Result<(Value, Value)> {
     const OUTPUT_LIMIT: usize = 16 * 1024;
     const CANVAS_OUTPUT_LIMIT: usize = 64 * 1024;
     if raw.len() > CANVAS_OUTPUT_LIMIT + STORAGE_LIMIT + 16 {
-        return Err(fail("插件输出或私有存储超过大小限制（画布 64 KiB / 私有存储 256 KiB）"));
+        return Err(fail(crate::tr!("插件输出或私有存储超过大小限制（画布 64 KiB / 私有存储 256 KiB）", "Plugin output or private storage is over the limit (canvas 64 KiB / private storage 256 KiB)")));
     }
     let mut output: Value = serde_json::from_str(raw)?;
     let storage = output
         .as_object_mut()
-        .ok_or_else(|| fail("插件输出必须为对象"))?
+        .ok_or_else(|| fail(crate::tr!("插件输出必须为对象", "Plugin output must be an object")))?
         .remove("storage")
         .unwrap_or(Value::Null);
     if !valid_storage(&storage) {
-        return Err(fail("私有存储已满，上限为 256 KiB"));
+        return Err(fail(crate::tr!("私有存储已满，上限为 256 KiB", "Private storage is full (limit 256 KiB)")));
     }
     let canvas = !output["canvas"].is_null() || !output["pinned"]["canvas"].is_null();
     let limit = if canvas { CANVAS_OUTPUT_LIMIT } else { OUTPUT_LIMIT };
     if serde_json::to_vec(&output)?.len() > limit {
-        return Err(fail(if canvas { "插件画面有误：插件输出超过 64 KiB" } else { "插件输出超过 16 KiB" }));
+        return Err(fail(if canvas { crate::tr!("插件画面有误：插件输出超过 64 KiB", "Plugin display error: output is over 64 KiB") } else { crate::tr!("插件输出超过 16 KiB", "Plugin output is over 16 KiB") }));
     }
     Ok((output, storage))
 }

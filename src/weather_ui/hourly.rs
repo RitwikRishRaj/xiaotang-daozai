@@ -27,7 +27,7 @@ pub(super) fn tooltip(snapshot: &weather::Snapshot, now: i64, point: egui::Pos2)
     let hours = snapshot.forecast_hours(now);
     let first = hours.first()?;
     let hour = hours.iter().find(|h| (point.x - column(h.at, first.at)).abs() <= STEP / 2.0)?;
-    let mut fields = vec![format!("{:02}:00", hour.hour)];
+    let mut fields = vec![crate::locale::clock(&format!("{:02}:00", hour.hour))];
     if let Some(code) = hour.code { fields.push(weather::describe(code).into()); }
     if let Some(t) = hour.temp { fields.push(temp_text(t)); }
     if let Some(p) = hour.rain { fields.push(crate::tr!("降水 {p}%", "Precip. {p}%";)); }
@@ -51,7 +51,7 @@ pub(super) fn paint(c: &Card, snapshot: &weather::Snapshot, now: i64, t: f32) {
         for (at, name) in [(sun.sunrise, crate::tr!("日出", "Sunrise")), (sun.sunset, crate::tr!("日落", "Sunset"))] {
             if at < now || at < first.at || at > last.at { continue; }
             let x = column(at, first.at);
-            let label = format!("{name} {}", sun.clock(at));
+            let label = format!("{name} {}", crate::locale::clock(&sun.clock(at)));
             event_label_x += c.text(event_label_x, 133.5, &label, 8.0, W::Regular, SUN, H::Left) + 6.0;
             for y in [165.0, 169.0, 173.0, 177.0, 181.0, 185.0, 189.0, 193.0] {
                 c.seg((x, y), (x, y + 1.5), 0.7, paint::alpha(SUN, 0.54));
@@ -92,6 +92,7 @@ pub(super) fn paint(c: &Card, snapshot: &weather::Snapshot, now: i64, t: f32) {
         let x = column(h.at, first.at);
         let current = h.at <= now && now < h.at + 3600;
         let label = if current { crate::tr!("现在", "Now").into() }
+            else if let Some(hour) = crate::locale::hour_12(h.hour as u32) { hour }
             else if h.hour == 0 && h.at > first.at { crate::tr!("明0时", "00h⁺").into() }
             else { crate::tr!("{}时", "{:02}h"; h.hour) };
         c.text(x, 147.0, &label, 8.5, if current { W::Semibold } else { W::Regular }, if current { theme::WHITE } else { theme::GRAY }, H::Center);

@@ -569,7 +569,7 @@ impl App {
     pub(crate) fn meeting_alert(&mut self, meeting: crate::mail::Meeting, source: String, page: usize) {
         self.enqueue_alert(Alert {
             source: AlertSource::Internal,
-            title: "会议提醒".into(), body: format!("{} · {} · {}", meeting.title, meeting.at, source),
+            title: "会议提醒".into(), body: format!("{} · {} · {}", meeting.title, crate::locale::clock(&meeting.at), source),
             page, at: self.t, duration: 12.0, bluetooth: None, meeting: Some((meeting, source)), unread: None,
         }, true);
     }
@@ -881,7 +881,7 @@ impl App {
             let countdown=if left>0 {crate::tr!("{} 分钟后", "In {} min";(left+59)/60)}else{crate::tr!("正在开始", "Starting").into()};
             let countdown_width=nc.text_w(&countdown,10.5,W::Semibold)+16.0;
             let countdown_x=344.0-countdown_width;
-            nc.centered_text(64.0,33.0,&start.format("%H:%M").to_string(),30.0,W::Semibold,theme::WHITE,H::Left);
+            nc.centered_text(64.0,33.0,&crate::locale::clock(&start.format("%H:%M").to_string()),30.0,W::Semibold,theme::WHITE,H::Left);
             nc.fill(countdown_x,23.0,countdown_width,20.0,10.0,Color32::from_gray(28));
             nc.centered_text(countdown_x+countdown_width/2.0,33.0,&countdown,10.5,W::Semibold,theme::WHITE,H::Center);
             let overflow=(nc.text_w(&meeting.title,size::TITLE,W::Semibold)-280.0).max(0.0);
@@ -1312,7 +1312,7 @@ impl App {
         c.text(43.0,72.0,crate::tr!("提醒", "Alert"),10.5,W::Regular,theme::GRAY,H::Left);
         let time=self.task_dialog.as_ref().map(|d|if d.due.is_empty(){crate::tr!("点击选择时间", "Choose a time").into()}
             else if d.repeat!=0{format!("{} {}",crate::model::repeat_label(d.repeat),d.due.get(11..16).unwrap_or(&d.due))}else{d.due.clone()}).unwrap_or_default();
-        if setting_button(c,91.0,58.0,275.0,&time,false,"task-select-reminder"){if let Some(d)=self.task_dialog.as_mut(){d.picker.show();}}
+        if setting_button(c,91.0,58.0,275.0,&crate::locale::clock(&time),false,"task-select-reminder"){if let Some(d)=self.task_dialog.as_mut(){d.picker.show();}}
         // 每周重复：七个星期按钮，全不选即一次性待办。
         c.text(43.0,95.0,crate::tr!("重复", "Repeat"),10.5,W::Regular,theme::GRAY,H::Left);
         self.task_repeat_chips(c,91.0,81.0,25.0,19.0,28.0);
@@ -1433,7 +1433,8 @@ fn setting_button(c:&Card,x:f32,y:f32,w:f32,text:&str,on:bool,id:&str)->bool {
     b.text(x+w/2.0,y+13.3,text,10.5,W::Semibold,theme::WHITE,H::Center);
     r.clicked()
 }
-fn hhmm(m:u32)->String{format!("{:02}:{:02}",m/60%24,m%60)}
+fn hhmm(m:u32)->String{crate::locale::clock(&format!("{:02}:{:02}",m/60%24,m%60))}
+fn whole_hour(h:u32)->String{crate::locale::hour_12(h).unwrap_or_else(||format!("{h:02}:00"))}
 /// 岛内小开关（与健康页右上开关同款）。
 fn island_switch(c:&Card,x:f32,y:f32,on:bool,id:&str)->bool{
     let r=c.hit(x-2.0,y-2.0,38.0,24.0,id);
@@ -1446,7 +1447,7 @@ fn island_switch(c:&Card,x:f32,y:f32,on:bool,id:&str)->bool{
 impl App {
     fn health_time_summary(&self)->String{
         let s=&self.settings;
-        let hours=format!("{:02}:00–{:02}:00",s.water_start,s.water_end);
+        let hours=format!("{}–{}",whole_hour(s.water_start),whole_hour(s.water_end));
         if s.lunch_rest{crate::tr!("{hours} · 午休 {}–{}", "{hours} · Lunch break {}–{}";hhmm(s.lunch_start),hhmm(s.lunch_end))}else{hours}
     }
     /// 「提醒时段」二级页：提醒时段起止、午休开关、午休起止（15 分钟一档），喝水和久坐共用。
@@ -1459,8 +1460,8 @@ impl App {
         for i in 0..2{
             let hour=if i==0{&mut self.settings.water_start}else{&mut self.settings.water_end};
             let value=egui::DragValue::new(hour).range(0..=if i==0{23}else{24})
-                .custom_formatter(|v,_|format!("{:02}:00",v as u32))
-                .custom_parser(|t|{let t=t.trim();t.strip_suffix(":00").or_else(||t.strip_suffix("：00")).unwrap_or(t).parse::<u32>().ok().map(|v|v as f64)});
+                .custom_formatter(|v,_|whole_hour(v as u32))
+                .custom_parser(|t|{let t=t.trim();t.strip_suffix(":00").or_else(||t.strip_suffix("：00")).unwrap_or(t).parse::<u32>().ok().or_else(||crate::locale::parse_clock(t).map(|m|m/60)).map(|v|v as f64)});
             let (d,field)=stepper(c,if i==0{238.0}else{370.0},y,value,&format!("hour-{i}"));
             if field.gained_focus(){self.pending.push(Cmd::Focus);}self.settings_editing|=field.has_focus();
             if d!=0{let hour=if i==0{&mut self.settings.water_start}else{&mut self.settings.water_end};*hour=(*hour as i32+d).rem_euclid(24) as u32;}
@@ -1476,7 +1477,7 @@ impl App {
         for i in 0..2{
             let minute=if i==0{&mut self.settings.lunch_start}else{&mut self.settings.lunch_end};
             let value=egui::DragValue::new(minute).range(0..=1439).speed(1.0).custom_formatter(|v,_|hhmm(v as u32))
-                .custom_parser(|t|{let (h,m)=t.trim().split_once([':','：'])?;Some((h.parse::<u32>().ok()?.min(23)*60+m.parse::<u32>().ok()?.min(59)) as f64)});
+                .custom_parser(|t|crate::locale::parse_clock(t).map(f64::from));
             let (d,field)=stepper(&lc,if i==0{238.0}else{370.0},y,value,&format!("lunch-{i}"));
             if field.gained_focus(){self.pending.push(Cmd::Focus);}self.settings_editing|=field.has_focus();
             if d!=0{let minute=if i==0{&mut self.settings.lunch_start}else{&mut self.settings.lunch_end};*minute=(*minute as i32+d*15).rem_euclid(1440) as u32;}
@@ -2180,8 +2181,8 @@ pub(crate) fn time_stepper(ui:&mut egui::Ui,value:&mut u32,id:&str)->bool{
             .fill(settings_color(ctx,Color32::from_rgb(48,48,51),Color32::from_rgb(229,232,238))).stroke(egui::Stroke::NONE).corner_radius(13.0);
         if ui.add(button("−").min_size(egui::vec2(26.0,26.0))).on_hover_text(crate::tr!("提前 15 分钟", "15 minutes earlier")).clicked(){*value=(*value+1440-15)%1440;changed=true;}
         let field=ui.add_sized([56.0,28.0],egui::DragValue::new(value).range(0..=1439).speed(1.0)
-            .custom_formatter(|v,_|{let m=v as u32;format!("{:02}:{:02}",m/60,m%60)})
-            .custom_parser(|t|{let (h,m)=t.trim().split_once([':','：'])?;Some((h.parse::<u32>().ok()?.min(23)*60+m.parse::<u32>().ok()?.min(59)) as f64)}));
+            .custom_formatter(|v,_|hhmm(v as u32))
+            .custom_parser(|t|crate::locale::parse_clock(t).map(f64::from)));
         changed|=field.changed();
         if ui.add(button("+").min_size(egui::vec2(26.0,26.0))).on_hover_text(crate::tr!("推后 15 分钟", "15 minutes later")).clicked(){*value=(*value+15)%1440;changed=true;}
     });
@@ -4570,7 +4571,7 @@ impl App {
                                 }else{
                                 match crate::mail::secrets::load(&account.credential_key()){
                                     Ok(pass)=>{self.mail.testing=Some(account.email.clone());self.mail.note=crate::tr!("{}：正在测试连接…", "{}: Testing connection…";account.email);self.pending.push(Cmd::MailTest(account,pass));}
-                                    Err(e)=>self.mail.note=format!("{}：{e}",account.email),
+                                    Err(e)=>self.mail.note=crate::tr!("{}：{e}", "{}: {e}";account.email),
                                 }
                                 }
                             }
@@ -4696,7 +4697,7 @@ impl App {
                                     ui.painter().text(rect.center(),egui::Align2::CENTER_CENTER,cfg.provider.label().chars().next().unwrap_or('日'),egui::FontId::proportional(13.0),Color32::WHITE);
                                     ui.vertical(|ui|{
                                         ui.spacing_mut().item_spacing.y=2.0;
-                                        ui.label(egui::RichText::new(crate::tr!("{} · 最后同步 {}", "{} · Last synced {}";cfg.provider.label(),if self.calendar.last_sync.is_empty(){"—".to_string()}else{self.calendar.last_sync.clone()})).size(13.0).color(settings_color(ctx,Color32::WHITE,Color32::from_rgb(30,34,41))));
+                                        ui.label(egui::RichText::new(crate::tr!("{} · 最后同步 {}", "{} · Last synced {}";cfg.provider.label(),if self.calendar.last_sync.is_empty(){"—".to_string()}else{crate::locale::clock(&self.calendar.last_sync)})).size(13.0).color(settings_color(ctx,Color32::WHITE,Color32::from_rgb(30,34,41))));
                                         let status = if self.calendar.connected {
                                             if n == 0 && !self.calendar.warning.is_empty() { crate::tr!("● 已连接 · 日程同步不完整", "● Connected · Incomplete sync").into() }
                                             else { crate::tr!("● 已连接 · 未来 24 小时 {n} 个日程", "● Connected · {n} events in the next 24 hours";) }

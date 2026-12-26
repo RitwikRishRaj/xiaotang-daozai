@@ -1129,7 +1129,7 @@ impl TodoItem {
     /// 悬停提示里的提醒说明。
     pub fn reminder_text(&self) -> Option<String> {
         let due = self.due.as_deref()?;
-        Some(if self.is_repeating() { format!("{} {}", repeat_label(self.repeat), due.get(11..16).unwrap_or(due)) } else { due.to_string() })
+        Some(crate::locale::clock(&if self.is_repeating() { format!("{} {}", repeat_label(self.repeat), due.get(11..16).unwrap_or(due)) } else { due.to_string() }))
     }
 }
 

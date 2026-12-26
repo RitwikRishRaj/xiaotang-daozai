@@ -6,9 +6,11 @@ use std::time::{Duration, Instant};
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
-pub(crate) use windows::{start_cpu_probe, NATIVE_CPU_AVAILABLE};
+pub(crate) use windows::{core_temp_running, start_cpu_probe, NATIVE_CPU_AVAILABLE};
 #[cfg(not(windows))]
 pub(crate) const NATIVE_CPU_AVAILABLE: bool = false;
+#[cfg(not(windows))]
+pub(crate) fn core_temp_running() -> bool { false }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Metric {

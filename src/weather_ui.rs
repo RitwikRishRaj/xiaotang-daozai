@@ -417,13 +417,14 @@ fn paint_sun_times(c: &Card, snapshot: &weather::Snapshot, now: i64, t: f32, sli
     let times = snapshot.sun_times.as_ref();
     let progress = times.and_then(|times| times.progress(now));
     let today = times.filter(|times| (times.day_start..times.day_end).contains(&now));
-    let rise = snapshot.sunrise.as_deref().unwrap_or("--:--");
-    let set = snapshot.sunset.as_deref().unwrap_or("--:--");
+    let rise = crate::locale::clock(snapshot.sunrise.as_deref().unwrap_or("--:--"));
+    let set = crate::locale::clock(snapshot.sunset.as_deref().unwrap_or("--:--"));
+    let (rise, set) = (rise.as_str(), set.as_str());
 
     // 顶部：返回胶囊 + 地点。
     c.fill(34.0, 37.0, 76.0, 19.0, 9.5, Color32::from_white_alpha(14));
     c.path(&[(46.0, 42.5), (42.5, 46.5), (46.0, 50.5)], 1.4, theme::GRAY);
-    c.text(51.0, 50.5, crate::tr!("返回天气", "Back to weather"), 10.0, W::Regular, theme::GRAY, H::Left);
+    c.text(51.0, 50.5, crate::tr!("返回天气", "Weather"), 10.0, W::Regular, theme::GRAY, H::Left);
     let place = c.fit(&snapshot.place, 10.0, W::Regular, 150.0);
     let place_w = c.text(384.0, 50.5, &place, 10.0, W::Regular, theme::GRAY, H::Right);
     location_glyph(c, 384.0 - place_w - 7.0, 46.0, theme::GRAY, Color32::BLACK);
@@ -481,7 +482,7 @@ fn paint_sun_times(c: &Card, snapshot: &weather::Snapshot, now: i64, t: f32, sli
     }
     c.seg((x0 - 10.0, horizon), (x1 + 10.0, horizon), 0.8, Color32::from_white_alpha(36));
 
-    let midpoint = times.map(|times| times.clock(times.midpoint())).unwrap_or_else(|| "--:--".into());
+    let midpoint = times.map(|times| crate::locale::clock(&times.clock(times.midpoint()))).unwrap_or_else(|| "--:--".into());
     for (index, (pos, label, time)) in [(0.0, crate::tr!("日出", "Sunrise"), rise), (0.5, crate::tr!("白昼中点", "Solar noon"), midpoint.as_str()), (1.0, crate::tr!("日落", "Sunset"), set)].into_iter().enumerate() {
         let (x, y) = point(pos);
         let next = target == Some(index);
@@ -547,13 +548,13 @@ fn paint_sun_times(c: &Card, snapshot: &weather::Snapshot, now: i64, t: f32, sli
         light.colored_vertex(r.right_bottom(), Color32::from_rgb(255, 128, 92));
         for (p, q) in [(0, 1), (1, 2)] { light.add_triangle(p, q, p + 3); light.add_triangle(q, q + 3, p + 3); }
         c.painter.add(egui::Shape::mesh(light));
-        c.text(bx, 211.0, "0:00", 8.5, W::Regular, theme::DIM, H::Left);
-        c.text(bx + bw, 211.0, "24:00", 8.5, W::Regular, theme::DIM, H::Right);
+        c.text(bx, 211.0, &crate::locale::hour_12(0).unwrap_or_else(|| "0:00".into()), 8.5, W::Regular, theme::DIM, H::Left);
+        c.text(bx + bw, 211.0, &crate::locale::hour_12(24).unwrap_or_else(|| "24:00".into()), 8.5, W::Regular, theme::DIM, H::Right);
         if today.is_some() {
             let x = bx + bw * frac(now) * ease_out(slide);
             c.circle(x, by + bh / 2.0, 5.2, Color32::BLACK);
             c.circle(x, by + bh / 2.0, 3.6, theme::WHITE);
-            c.text(x.clamp(bx + 44.0, bx + bw - 48.0), 211.0, &crate::tr!("现在 {}", "Now {}"; times.clock(now)), 8.5, W::Semibold, theme::WHITE, H::Center);
+            c.text(x.clamp(bx + 44.0, bx + bw - 48.0), 211.0, &crate::tr!("现在 {}", "Now {}"; crate::locale::clock(&times.clock(now))), 8.5, W::Semibold, theme::WHITE, H::Center);
         }
     }
 }
@@ -585,8 +586,9 @@ fn paint_forecast(c: &Card, snapshot: &weather::Snapshot, t: f32, lift: f32, pre
     let entry = c.scaled(tx[1] + tw / 2.0, 94.0, 1.0 - 0.05 * press);
     entry.fill(tx[1], 77.0, tw, 34.0, 9.0, paint::alpha(SUN, 0.13 + 0.07 * lift));
     sunrise_glyph(&entry, tx[1] + 14.0, 77.0 + 16.0, lift, SUN);
-    entry.text(tx[1] + 27.0, 77.0 + 14.5, &crate::tr!("日出 {}", "Rise {}"; snapshot.sunrise.as_deref().unwrap_or("--:--")), 9.5, W::Regular, theme::GRAY, H::Left);
-    entry.text(tx[1] + 27.0, 77.0 + 28.0, &crate::tr!("日落 {}", "Set {}"; snapshot.sunset.as_deref().unwrap_or("--:--")), 9.5, W::Semibold, theme::WHITE, H::Left);
+    // The small tile has no room for AM and PM, and rise and set already say which it is.
+    entry.text(tx[1] + 27.0, 77.0 + 14.5, &crate::tr!("日出 {}", "Rise {}"; crate::locale::clock(snapshot.sunrise.as_deref().unwrap_or("--:--")).trim_end_matches(" AM")), 9.5, W::Regular, theme::GRAY, H::Left);
+    entry.text(tx[1] + 27.0, 77.0 + 28.0, &crate::tr!("日落 {}", "Set {}"; crate::locale::clock(snapshot.sunset.as_deref().unwrap_or("--:--")).trim_end_matches(" PM")), 9.5, W::Semibold, theme::WHITE, H::Left);
     let nudge = (t * 3.0).sin() * 1.2;
     entry.path(&[(tx[1] + tw - 9.0 + nudge, 90.0), (tx[1] + tw - 6.0 + nudge, 94.0), (tx[1] + tw - 9.0 + nudge, 98.0)], 1.3, paint::alpha(SUN, 0.9));
 
@@ -1130,7 +1132,7 @@ impl App {
             snapshot.feels.map(|v| crate::tr!("体感 {v:.0}°", "Feels like {v:.0}°";)),
             snapshot.humidity.map(|v| crate::tr!("湿度 {v}%", "Humidity {v}%";)),
             snapshot.wind.map(|v| crate::tr!("风速 {v:.0} km/h", "Wind {v:.0} km/h";)),
-            snapshot.sunrise.as_ref().zip(snapshot.sunset.as_ref()).map(|(a, b)| crate::tr!("日出 {a} · 日落 {b}", "Sunrise {a} · Sunset {b}";)),
+            snapshot.sunrise.as_ref().zip(snapshot.sunset.as_ref()).map(|(a, b)| crate::tr!("日出 {a} · 日落 {b}", "Sunrise {a} · Sunset {b}"; a = crate::locale::clock(a), b = crate::locale::clock(b))),
         ];
         let limit = width - 150.0;
         c.fill(12.0, 108.0, width - 24.0, 32.0, 10.0, Color32::from_black_alpha(46));

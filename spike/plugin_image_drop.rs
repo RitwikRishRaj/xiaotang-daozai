@@ -19,8 +19,7 @@ const FILE_BYTES_MAX: usize = 8 * 1024 * 1024;
 const BATCH_BYTES_MAX: usize = 24 * 1024 * 1024;
 const SIDE_MAX: u32 = 8192;
 const PIXELS_MAX: u64 = 16_777_216;
-pub(super) const LIMITS_TEXT: &str =
-    "每次最多 8 张静态图片，每张 8 MiB、1600 万像素，合计 24 MiB。";
+pub(super) fn limits_text() -> &'static str { crate::tr!("每次最多 8 张静态图片，每张 8 MiB、1600 万像素，合计 24 MiB。", "Up to 8 static images at a time, 8 MiB and 16 megapixels each, 24 MiB in total.") }
 
 #[derive(Clone, Copy, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -58,7 +57,7 @@ impl Format {
             Self::Png => {
                 let decoder = png::PngDecoder::with_limits(reader, limits.clone())?;
                 if decoder.is_apng()? {
-                    return Err(io::Error::other("不支持动态 PNG").into());
+                    return Err(io::Error::other(crate::tr!("不支持动态 PNG", "Animated PNG isn't supported")).into());
                 }
                 Box::new(decoder)
             }
@@ -66,7 +65,7 @@ impl Format {
             Self::Webp => {
                 let decoder = webp::WebPDecoder::new(reader)?;
                 if decoder.has_animation() {
-                    return Err(io::Error::other("不支持动态 WebP").into());
+                    return Err(io::Error::other(crate::tr!("不支持动态 WebP", "Animated WebP isn't supported")).into());
                 }
                 Box::new(decoder)
             }
@@ -74,7 +73,7 @@ impl Format {
         decoder.set_limits(limits)?;
         let (width, height) = decoder.dimensions();
         if width == 0 || height == 0 || u64::from(width) * u64::from(height) > PIXELS_MAX {
-            return Err(io::Error::other("图片像素超限").into());
+            return Err(io::Error::other(crate::tr!("图片像素超限", "The image has too many pixels")).into());
         }
         Ok(decoder)
     }
@@ -101,7 +100,7 @@ struct DroppedImage {
 impl DroppedImage {
     fn read(path: &Path, limit: usize, cancelled: &AtomicBool) -> Result<Self, String> {
         let name = path.file_name().and_then(|name| name.to_str()).unwrap();
-        let invalid = || format!("无法读入 {name}，请检查图片格式和大小");
+        let invalid = || crate::tr!("无法读入 {name}，请检查图片格式和大小", "Couldn't read {name}. Check its image format and size";);
         let format = path
             .extension()
             .and_then(|extension| extension.to_str())
@@ -203,9 +202,9 @@ struct Output<'a> {
 impl Write for Output<'_> {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
         source_read::check_cancelled(self.cancelled)
-            .map_err(|_| io::Error::other("图片处理已取消"))?;
+            .map_err(|_| io::Error::other(crate::tr!("图片处理已取消", "Image processing was canceled")))?;
         if bytes.len() > self.limit - self.bytes.len() {
-            return Err(io::Error::other("输出图片超限"));
+            return Err(io::Error::other(crate::tr!("输出图片超限", "The output image is too large")));
         }
         self.bytes.extend_from_slice(bytes);
         Ok(bytes.len())
@@ -231,7 +230,7 @@ pub(super) fn process(
 
     let info: Vec<_> = images.iter().map(|image| &image.info).collect();
     let raw = target.run(info, cancelled)?;
-    let invalid = || "插件返回的图片处理参数无效".to_owned();
+    let invalid = || crate::tr!("插件返回的图片处理参数无效", "The plugin returned invalid image settings").to_owned();
     if raw.len() > 2048 {
         return Err(invalid());
     }
@@ -263,10 +262,7 @@ pub(super) fn process(
             cancelled,
         };
         image.convert(spec, &mut output).map_err(|_| {
-            format!(
-                "无法生成 {} 的结果，图片可能已损坏或输出过大",
-                image.info.name
-            )
+            crate::tr!("无法生成 {} 的结果，图片可能已损坏或输出过大", "Couldn't create the result for {}. The image may be damaged or the output too large"; image.info.name)
         })?;
         remaining -= output.bytes.len();
         pending.push(PendingFile {

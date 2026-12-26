@@ -9,8 +9,9 @@ fn chinese_texts(shapes: &[egui::epaint::ClippedShape], place: &str, found: &mut
     for shape in shapes {
         if let egui::Shape::Text(t) = &shape.shape {
             // "简体中文" is the language picker, which only exists in test builds.
+            // "服务主机" (Service Host) comes from the sampling thread, which stays Chinese in tests only; the list may clip it.
             // "10月28日 周三" is the test harness's fixed date; the app formats the real date in English (main.rs local_now).
-            if chinese(&t.galley.text().replace('＋', "")) && !matches!(t.galley.text(), "简体中文" | "10月28日 周三") {
+            if chinese(&t.galley.text().replace('＋', "")) && !matches!(t.galley.text(), "简体中文" | "10月28日 周三") && !"服务主机".starts_with(t.galley.text()) {
                 let line = format!("{place}: {:?}", t.galley.text());
                 if !found.contains(&line) {found.push(line);}
             }
@@ -23,6 +24,7 @@ fn english_ui_draws_no_chinese() {
     let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let mut h = H::new();
     crate::locale::set(crate::locale::Language::English); // after H::new, which applies the saved (Chinese) setting
+    h.app.listener_status = "Not connected".into(); // filled in while H::new was still Chinese
     let mut found = Vec::new();
 
     // Weather labels are stored in Chinese and translated for display, so feed a forecast that includes "明天".
@@ -52,22 +54,79 @@ fn english_ui_draws_no_chinese() {
         let id = viewport.ids.this;
         let raw = egui::RawInput {
             viewport_id: id,
-            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(600.0, 450.0))),
+            // Tall enough to draw a whole page: text below the fold is never painted.
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(600.0, 6000.0))),
             viewports: std::iter::once((id, egui::ViewportInfo::default())).collect(),
             ..Default::default()
         };
         *capture.lock().unwrap() = Some(ctx.run(raw, |ctx| (viewport.viewport_ui_cb)(ctx)));
     });
-    for tab in (0..17).chain([crate::extras::SETTINGS_TAB_TIME_ISLAND]) {
-        h.app.settings_tab = tab;
-        for _ in 0..3 {let _ = h.ctx.run(Default::default(), |ctx| h.app.settings_ui(ctx, false));}
-        if let Some(frame) = output.lock().unwrap().take() {
-            chinese_texts(&frame.shapes, &format!("settings tab {tab} ({})", crate::extras::settings_tab_group_for_tests(tab)), &mut found);
+    // The second round opens every menu, tooltip and collapsed section, and the plugin guide.
+    let mut opened = std::collections::HashSet::new();
+    for everything in [false, true] {
+        h.ctx.memory_mut(|memory| memory.set_everything_is_visible(everything));
+        if everything {h.ctx.data_mut(|data| {
+            data.insert_temp(egui::Id::new("plugin-guide").with("opened"), 0.0_f64);
+            data.insert_temp(egui::Id::new("plugin-developer-tools"), true);
+        });}
+        for tab in (0..=crate::extras::SETTINGS_TAB_PLUGINS).chain([crate::extras::SETTINGS_TAB_TIME_ISLAND]) {
+            h.app.settings_tab = tab;
+            for _ in 0..3 {let _ = h.ctx.run(Default::default(), |ctx| h.app.settings_ui(ctx, false));}
+            if let Some(frame) = output.lock().unwrap().take() {
+                opened.extend(frame.shapes.iter().filter_map(|shape| match &shape.shape {
+                    egui::Shape::Text(t) if everything => Some(t.galley.text().to_owned()), _ => None,
+                }));
+                chinese_texts(&frame.shapes, &format!("settings tab {tab} ({}), everything open: {everything}", crate::extras::settings_tab_group_for_tests(tab)), &mut found);
+            }
         }
+    }
+    h.ctx.memory_mut(|memory| memory.set_everything_is_visible(false));
+    for text in ["Make a Daozai plugin", "Decide what to show", "Create from template", "CPU temperature and power", "Abidjan · Côte d’Ivoire · Africa/Abidjan"] {
+        assert!(opened.contains(text), "the test no longer opens {text:?}");
     }
 
     crate::locale::set(crate::locale::Language::Chinese);
     assert!(found.is_empty(), "Chinese text in the English UI ({}):\n{}", found.len(), found.join("\n"));
+}
+
+#[test]
+fn twelve_hour_clock_reaches_every_island_page() {
+    let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut h = H::new();
+    crate::locale::set(crate::locale::Language::English);
+    let now = chrono::Local::now();
+    let at = |days: i64, hour: u32| (now.date_naive() + chrono::Duration::days(days)).and_hms_opt(hour, 30, 0).unwrap();
+    let stamp = |time: chrono::NaiveDateTime| time.and_local_timezone(chrono::Local).unwrap().timestamp();
+    h.app.todos.items = vec![crate::model::TodoItem {due: Some(at(1, 18).format("%Y-%m-%d %H:%M").to_string()), ..crate::model::TodoItem::new("Call Sam")}];
+    h.app.clipboard.lock().push("Hello", "16:45");
+    h.app.weather.snapshot = Some(crate::weather::Snapshot {
+        place: "Sydney".into(), temp: 25.0, sunrise: Some("05:41".into()), sunset: Some("20:06".into()), at: now.timestamp(),
+        days: vec![crate::weather::Day {label: "今天".into(), date: now.format("%Y-%m-%d").to_string(), ..Default::default()}], ..Default::default()
+    });
+    h.app.calendar.local = vec![crate::local_calendar::Entry {event: crate::mail::Meeting {
+        title: "Design review".into(), start: stamp(at(0, 23)), end: Some(stamp(at(0, 23)) + 900), at: at(0, 23).format("%m-%d %H:%M").to_string(), uid: "review".into(), all_day: false, join: None
+    }, reminder: None}];
+    h.app.settings.clock_12h = true;
+    // Any 24-hour time after noon, or a leading zero, is a page that ignores the setting. Durations such as 25:00 are fine.
+    let wrong = regex::Regex::new(r"(^|[^\d:])(0\d|1[3-9]|2[0-3]):[0-5]\d($|[^\d:])|\b\d\dh\b").unwrap();
+    let mut found = Vec::new();
+    let mut converted = 0;
+    for page in 0..crate::app::PAGE_NAMES.len() {
+        h.app.set_page_visible(page, true);
+        h.app.show_page(page);
+        h.hover(H::local(250.0, 65.0), 1.0);
+        for shape in &h.shapes {
+            let egui::Shape::Text(text) = &shape.shape else {continue;};
+            let text = text.galley.text();
+            converted += usize::from(text.contains(" AM") || text.contains(" PM"));
+            if wrong.is_match(text) {found.push(format!("page {page} ({}): {text:?}", crate::app::PAGE_NAMES[page]));}
+        }
+    }
+    crate::locale::set(crate::locale::Language::Chinese);
+    crate::locale::set_twelve_hour(false);
+    found.sort(); found.dedup();
+    assert!(converted > 5, "only {converted} times were drawn, so this test proves little");
+    assert!(found.is_empty(), "24-hour times with the 12-hour clock on:\n{}", found.join("\n"));
 }
 
 #[test]
@@ -126,6 +185,7 @@ fn english_pages_gallery() {
     std::fs::create_dir_all(&dest).unwrap();
     let mut h = H::new();
     crate::locale::set(crate::locale::Language::English);
+    h.app.settings.clock_12h = std::env::var_os("DAOZAI_PREVIEW_12H").is_some();
     let mut raster = feature_raster();
     use chrono::TimeZone;
     for (text, due) in [("Dinner with friends", Some("2026-11-04 18:30")), ("Renew passport", Some("2026-11-06 10:00")), ("Water the plants", None)] {
@@ -156,5 +216,20 @@ fn english_pages_gallery() {
         h.app.show_page(page);
         shoot_feature(&mut h, &mut raster, &dest, &format!("en-page-{page:02}"), 60, Some(H::local(180.0, 80.0)), "2026-11-04");
     }
+    let mut view = |h: &mut H, name: &str| shoot_feature(h, &mut raster, &dest, name, 60, Some(H::local(180.0, 80.0)), "2026-11-04");
+    h.app.show_page(crate::app::WEATHER_PAGE);
+    h.app.weather.hourly_open = true;
+    view(&mut h, "en-weather-hourly");
+    h.app.weather.solar_open = true;
+    view(&mut h, "en-weather-sun");
+    h.app.weather.solar_open = false;
+    let day = chrono::Local.with_ymd_and_hms(2026, 11, 4, 22, 0, 0).single().unwrap().timestamp();
+    h.app.show_page(crate::app::CALENDAR_PAGE);
+    h.app.open_calendar_editor_at(day, day + 1800);
+    view(&mut h, "en-event-editor");
+    h.app.calendar.draft = None;
+    h.app.show_page(crate::app::TODO_PAGE);
+    h.app.open_task_dialog(0);
+    view(&mut h, "en-task-dialog");
     crate::locale::set(crate::locale::Language::Chinese);
 }

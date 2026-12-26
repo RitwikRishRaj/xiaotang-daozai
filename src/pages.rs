@@ -515,7 +515,7 @@ impl App {
     /// 从现在起 secs 秒后的时钟读数（HH:MM）。
     fn clock_after(env: &Env, secs: f64) -> String {
         let total = env.hour() as u32 * 60 + env.minute() + secs.max(0.0) as u32 / 60;
-        format!("{:02}:{:02}", (total / 60) % 24, total % 60)
+        crate::locale::clock(&format!("{:02}:{:02}", (total / 60) % 24, total % 60))
     }
 
     /// 健康页：标题「健康」后接「喝水 | 久坐」分段切换。两种模式是同一套版式——
@@ -790,7 +790,7 @@ impl App {
                 c.circle(x + 2.8, bottom - 2.8, 2.8 * rise, theme::BLUE);
             }
             if hr % 3 == 0 {
-                c.text(x + 2.8, 117.0, &format!("{hr:02}"), size::TINY, W::Regular, theme::GRAY, H::Center);
+                c.text(x + 2.8, 117.0, &crate::locale::hour_12(hr as u32).unwrap_or_else(|| format!("{hr:02}")), size::TINY, W::Regular, theme::GRAY, H::Center);
             }
         }
     }
@@ -1203,7 +1203,7 @@ impl App {
             }
             let text = c.fit(&crate::clipboard::preview(&clip.text), size::BODY, W::Regular, 192.0-smart_width);
             c.text(68.0, y + 3.8, &text, size::BODY, W::Regular, Color32::from_gray(235), H::Left);
-            c.text(297.0-smart_width, y + 3.5, &clip.at, size::TINY, W::Regular, theme::DIM, H::Right);
+            c.text(297.0-smart_width, y + 3.5, &crate::locale::clock(&clip.at), size::TINY, W::Regular, theme::DIM, H::Right);
             #[cfg(windows)]
             {
                 let smart = c.hit(270.0, y - 9.0, 31.0, 18.0, ("clip-smart", widget_key)).on_hover_text(crate::tr!("提取待办、翻译或润色","Create task, translate or polish"));
@@ -1440,7 +1440,7 @@ impl App {
             if i >= local_count {
                 let task = self.synced_tasks().nth(i - local_count).unwrap();
                 layout.draw_synced(c, task, 136.0, TODO_TITLE_X, top + 9.5);
-                let due = task.due.as_ref().map(|date| crate::tr!("\n截止：{date}", "\nDue: {date}";)).unwrap_or_default();
+                let due = task.due.as_ref().map(|date| crate::tr!("\n截止：{date}", "\nDue: {date}"; date = crate::locale::clock(date))).unwrap_or_default();
                 c.hit(127.0, top, 243.0, height, ("todo-synced", i))
                     .on_hover_text(crate::tr!("{title}\nCalDAV · 只读{due}", "{title}\nCalDAV · Read only{due}"; title=task.title));
                 top += height;
@@ -1650,8 +1650,8 @@ impl App {
             c.text(46.0,75.0,value,code_size,W::Bold,theme::GREEN,H::Left);
             c.text(46.0,91.0,&c.fit(&item.subject,10.5,W::Regular,120.0),10.5,W::Regular,Color32::from_gray(190),H::Left);
             c.text(46.0,108.0,if hidden{crate::tr!("已隐藏 · 点击查看", "Click to reveal")}else{crate::tr!("点击复制", "Click to copy")},10.5,W::Regular,theme::DIM,H::Left);
-            c.text(166.0,108.0,item.time.rsplit(' ').next().unwrap_or(&item.time),10.0,W::Regular,theme::GRAY,H::Right);
-            c.hit(42.0,38.0,128.0,16.0,"mail-code-source").on_hover_text(crate::tr!("来自：{from}\n{subject}\n收件邮箱：{account}\n{time}", "From: {from}\n{subject}\nTo: {account}\n{time}"; from=item.from,subject=item.subject,account=item.account,time=item.time));
+            c.text(166.0,108.0,&crate::locale::clock(item.time.rsplit(' ').next().unwrap_or(&item.time)),10.0,W::Regular,theme::GRAY,H::Right);
+            c.hit(42.0,38.0,128.0,16.0,"mail-code-source").on_hover_text(crate::tr!("来自：{from}\n{subject}\n收件邮箱：{account}\n{time}", "From: {from}\n{subject}\nTo: {account}\n{time}"; from=item.from,subject=item.subject,account=item.account,time=crate::locale::clock(&item.time)));
             if c.hit(40.0,56.0,132.0,64.0,("mail-code",item.uid)).on_hover_text(crate::tr!("复制 {from} 的验证码", "Copy code from {from}"; from=item.from)).clicked(){
                 if hidden {self.reveal_mail_code(raw);} else {cmds.push(Cmd::CopyCode(value.to_string()));}
             }
@@ -1782,9 +1782,9 @@ impl App {
                         crate::mail_manage_ui::trash_icon(&row,row_w-14.0,cy,if remove.hovered(){theme::RED}else{theme::GRAY});
                         if remove.clicked(){self.mail_manage_request(Some(&item.account),folder,Action::Move{uid:item.uid});acted=true;}
                     }
-                }else{row.text(row_w-6.0,cy+4.0,item.time.rsplit(' ').next().unwrap_or(&item.time),10.0,W::Regular,theme::GRAY,H::Right);}
+                }else{row.text(row_w-6.0,cy+4.0,&crate::locale::clock(item.time.rsplit(' ').next().unwrap_or(&item.time)),10.0,W::Regular,theme::GRAY,H::Right);}
                 row.seg((6.0,row_h-0.5),(row_w-6.0,row_h-0.5),0.5,Color32::from_gray(40));
-                hit.clone().on_hover_text(crate::tr!("{from}\n{subject}\n收件邮箱：{account}\n{time}", "{from}\n{subject}\nTo: {account}\n{time}"; from=item.from,subject=item.subject,account=item.account,time=item.time));
+                hit.clone().on_hover_text(crate::tr!("{from}\n{subject}\n收件邮箱：{account}\n{time}", "{from}\n{subject}\nTo: {account}\n{time}"; from=item.from,subject=item.subject,account=item.account,time=crate::locale::clock(&item.time)));
                 if hit.clicked()&&!acted{self.mail_open(&raw);}
             }
         });
@@ -1824,7 +1824,7 @@ impl App {
         let subject = c.fit(&item.subject, 13.5, W::Semibold, 328.0);
         c.text(46.0, 73.0, &subject, 13.5, W::Semibold, theme::WHITE, H::Left);
         c.hit(46.0,58.0,328.0,20.0,("mail-subject",&item.account,item.uid)).on_hover_text(&item.subject);
-        c.text(374.0, 92.0, &item.time, 10.0, W::Regular, Color32::from_gray(170), H::Right);
+        c.text(374.0, 92.0, &crate::locale::clock(&item.time), 10.0, W::Regular, Color32::from_gray(170), H::Right);
         let account=crate::tr!("收件邮箱：{account}", "To: {account}"; account=item.account);
         c.text(46.0,92.0,&c.fit(&account,10.0,W::Regular,230.0),10.0,W::Regular,Color32::from_gray(175),H::Left);
         c.hit(46.0,80.0,230.0,16.0,("mail-account",&item.account,item.uid)).on_hover_text(&account);
@@ -1866,7 +1866,7 @@ impl App {
             if c.hit(290.0,y-14.0,86.0,24.0,("mail-reveal",item.uid)).clicked(){self.reveal_mail_code(raw);}
         } else if let Some(m) = &item.meeting {
             let ignored=self.mail_event_ignored(m);
-            c.text(46.0,y,&format!("{} · {}",if ignored{crate::tr!("已忽略", "Ignored")}else{crate::tr!("日程", "Event")},m.at),10.5,W::Regular,if ignored{theme::DIM}else{theme::GREEN},H::Left);
+            c.text(46.0,y,&format!("{} · {}",if ignored{crate::tr!("已忽略", "Ignored")}else{crate::tr!("日程", "Event")},crate::locale::clock(&m.at)),10.5,W::Regular,if ignored{theme::DIM}else{theme::GREEN},H::Left);
             let label=if ignored{crate::tr!("恢复日程", "Restore")}else{crate::tr!("忽略日程", "Ignore")};
             c.text(374.0,y,label,10.5,W::Regular,theme::GRAY,H::Right);
             if c.hit(316.0,y-14.0,60.0,24.0,("mail-ignore-event",item.uid)).on_hover_text(&m.title).clicked(){self.toggle_mail_event(m);}

@@ -12,10 +12,10 @@ struct Backup {
 
 impl LocalPlugins {
     fn storage_backup(&self, id: &str) -> Result<Backup> {
-        let record = self.records.get(id).ok_or_else(|| fail("插件未安装"))?;
+        let record = self.records.get(id).ok_or_else(|| fail(crate::tr!("插件未安装", "The plugin isn't installed")))?;
         let manifest = &record.package.as_ref()
             .filter(|package| package.manifest.has_capability("storage"))
-            .ok_or_else(|| fail("此插件没有私有存储"))?.manifest;
+            .ok_or_else(|| fail(crate::tr!("此插件没有私有存储", "This plugin has no private storage")))?.manifest;
         Ok(Backup { id: id.to_owned(), data_version: manifest.data_version, storage: record.storage.clone() })
     }
 
@@ -36,10 +36,10 @@ impl LocalPlugins {
         let current = self.storage_backup(id)?;
         let backup: Backup = serde_json::from_str(&bounded(path, 1024 * 1024)?)?;
         if backup.id != current.id || backup.data_version != current.data_version {
-            return Err(fail("备份的插件 ID 或数据版本不匹配"));
+            return Err(fail(crate::tr!("备份的插件 ID 或数据版本不匹配", "The backup's plugin ID or data version doesn't match")));
         }
         if !script_settings::valid_storage(&backup.storage) {
-            return Err(fail("备份的私有存储超过 256 KiB"));
+            return Err(fail(crate::tr!("备份的私有存储超过 256 KiB", "The backup's private storage is over 256 KiB")));
         }
         let mut record = self.installed(id)?;
         record.storage = backup.storage;

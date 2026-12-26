@@ -1829,7 +1829,7 @@ impl LocalPlugins {
                         SourceGrant::Loopback(url) | SourceGrant::LoopbackActions { url, .. }
                         | SourceGrant::Https { url } | SourceGrant::HttpsPost { url } => url.as_str().into(),
                         SourceGrant::HttpsPrivate { url, ip } => format!("{url} · {ip}").into(),
-                        SourceGrant::HttpsSources { hosts, .. } => hosts.join("、").into(),
+                        SourceGrant::HttpsSources { hosts, .. } => hosts.join(crate::tr!("、", ", ")).into(),
                     };
                     ui.add(egui::Label::new(target.as_ref()).truncate()).on_hover_text(target.as_ref());
                 } else if let Some(result) = dialog.result {
@@ -1880,7 +1880,7 @@ impl LocalPlugins {
                                 settings_hint(ui, &hint);
                             }
                         } else {
-                            settings_hint(ui, &crate::tr!("允许的域名 · {}", "Allowed domains · {}"; network.hosts.join("、")));
+                            settings_hint(ui, &crate::tr!("允许的域名 · {}", "Allowed domains · {}"; network.hosts.join(crate::tr!("、", ", "))));
                         }
                         if network.allow_private {
                             settings_control_row(ui, crate::tr!("固定内网 IP（可选）", "Pinned private IP (optional)"), 172., |ui| {
@@ -2588,7 +2588,7 @@ impl LocalPlugins {
                                 plugin_tag(ui);
                                 if collapsible {
                                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                        if ui.button(if open { "收起" } else { crate::tr!("展开设置", "Show settings") }).clicked() {
+                                        if ui.button(if open { crate::tr!("收起", "Collapse") } else { crate::tr!("展开设置", "Show settings") }).clicked() {
                                             open = !open;
                                         }
                                     });

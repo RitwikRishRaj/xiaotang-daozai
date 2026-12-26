@@ -280,7 +280,7 @@ fn script_timeout_retries_without_marking_saved_status_or_pinned_content_invalid
     host.set_pinned(id, true)?;
     host.records.get_mut(id).unwrap().storage = json!("阻塞");
     settle(&mut host, false);
-    assert_eq!(host.errors[id], devtools::SCRIPT_TIMEOUT);
+    assert_eq!(host.errors[id], devtools::script_timeout());
     assert_eq!(status(&host, id), (None, StatusHealth::Waiting));
     assert!(host.next.contains_key(id));
 
@@ -293,7 +293,7 @@ fn script_timeout_retries_without_marking_saved_status_or_pinned_content_invalid
     host.records.get_mut(id).unwrap().storage = json!("阻塞");
     host.next.remove(id);
     settle(&mut host, false);
-    assert_eq!(host.errors[id], devtools::SCRIPT_TIMEOUT);
+    assert_eq!(host.errors[id], devtools::script_timeout());
     assert_eq!(status(&host, id), (Some(45.0), StatusHealth::Ready));
     assert_eq!(host.pinned_displays(false).0[0].text, "常驻可用");
     Ok(())

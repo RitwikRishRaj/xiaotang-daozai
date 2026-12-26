@@ -85,7 +85,7 @@ pub(super) fn record_media_query(info: &mut Map<String, Value>, query: Result<Ve
             info.insert("MediaSessions".into(), json!(sessions));
         }
         Err(error) => {
-            info.insert("MediaQuery".into(), json!("无法读取系统媒体会话"));
+            info.insert("MediaQuery".into(), json!(crate::tr!("无法读取系统媒体会话", "Couldn't read the system media session")));
             info.insert("MediaQueryError".into(), error.json());
         }
     }
@@ -135,7 +135,7 @@ fn graphics() -> Vec<Value> {
 
 fn process_details(info: &mut Map<String, Value>) {
     let Ok(snapshot) = (unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) }) else {
-        info.insert("ProcessQuery".into(), json!("无法读取进程列表"));
+        info.insert("ProcessQuery".into(), json!(crate::tr!("无法读取进程列表", "Couldn't read the process list")));
         return;
     };
     let mut entry = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
@@ -247,7 +247,7 @@ fn recent_events(info: &mut Map<String, Value>) {
     let faults = events(w!("Application"), w!("*[System[(EventID=1000 or EventID=1001 or EventID=1002) and TimeCreated[timediff(@SystemTime) <= 604800000]] and EventData[Data[@Name='AppName']='daozai.exe' or Data[@Name='P1']='daozai.exe']]"), 30);
     let resets = events(w!("System"), w!("*[System[EventID=4101 and TimeCreated[timediff(@SystemTime) <= 604800000]]]"), 20);
     if faults.is_none() || resets.is_none() {
-        info.insert("EventQuery".into(), json!("无法读取部分 Windows 事件记录"));
+        info.insert("EventQuery".into(), json!(crate::tr!("无法读取部分 Windows 事件记录", "Couldn't read some Windows event records")));
     }
     info.insert("ApplicationFaults".into(), json!(faults.unwrap_or_default()));
     info.insert("DisplayResets".into(), json!(resets.unwrap_or_default()));

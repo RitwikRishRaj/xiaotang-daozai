@@ -53,14 +53,14 @@ pub(super) fn valid_token(token: &str) -> bool {
 
 pub(super) fn rate_limit(plugin: &str, now: Instant) -> io::Result<()> {
     static WRITES: OnceLock<Mutex<BTreeMap<String, VecDeque<Instant>>>> = OnceLock::new();
-    let mut all = WRITES.get_or_init(Default::default).lock().map_err(|_| io::Error::other("本机动作限流状态不可用"))?;
+    let mut all = WRITES.get_or_init(Default::default).lock().map_err(|_| io::Error::other(crate::tr!("本机动作限流状态不可用", "The local action limit is unavailable")))?;
     all.retain(|_, times| {
         while times.front().is_some_and(|old| now.duration_since(*old) >= Duration::from_secs(60)) { times.pop_front(); }
         !times.is_empty()
     });
     let times = all.entry(plugin.to_owned()).or_default();
     if times.len() >= 10 {
-        return Err(io::Error::other("本机动作提交过快"));
+        return Err(io::Error::other(crate::tr!("本机动作提交过快", "Local actions are being sent too quickly")));
     }
     times.push_back(now);
     Ok(())
@@ -70,7 +70,7 @@ pub(super) fn execute(
     plugin: &str, base: &str, sources: &[WriteSource], token: Option<&str>,
     request: &WriteRequest, cancelled: &AtomicBool,
 ) -> io::Result<Value> {
-    let invalid = || io::Error::other("本机动作目标或请求无效");
+    let invalid = || io::Error::other(crate::tr!("本机动作目标或请求无效", "The local action's target or request is invalid"));
     check_cancelled(cancelled)?;
     if !valid_sources(sources) || !request.valid(sources) || token.is_some_and(|token| !valid_token(token)) {
         return Err(invalid());
@@ -91,17 +91,17 @@ pub(super) fn execute(
     let response = match post.send_string(&request.body.to_string()) {
         Ok(response) => response,
         Err(ureq::Error::Status(_, response)) => response,
-        Err(_) => return Err(io::Error::other("本机动作未收到回执，请查看状态后重试")),
+        Err(_) => return Err(io::Error::other(crate::tr!("本机动作未收到回执，请查看状态后重试", "The local action got no reply. Check its status and try again"))),
     };
     let status = response.status();
     if (300..400).contains(&status) {
-        return Err(io::Error::other("本机动作不允许重定向"));
+        return Err(io::Error::other(crate::tr!("本机动作不允许重定向", "Local actions can't be redirected")));
     }
     let text = read_text(response.into_reader(), cancelled, RESPONSE_BYTES)?;
     if token.is_some_and(|token| super::source_https::contains_secret(&text, token)) {
-        return Err(io::Error::other("本机动作回执包含配对凭据"));
+        return Err(io::Error::other(crate::tr!("本机动作回执包含配对凭据", "The local action's reply contains the pairing credential")));
     }
-    let body: Value = serde_json::from_str(&text).map_err(|_| io::Error::other("本机动作回执不是有效 JSON"))?;
+    let body: Value = serde_json::from_str(&text).map_err(|_| io::Error::other(crate::tr!("本机动作回执不是有效 JSON", "The local action's reply isn't valid JSON")))?;
     Ok(json!({"status":status, "body":body}))
 }
 

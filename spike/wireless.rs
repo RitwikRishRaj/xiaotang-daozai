@@ -41,16 +41,16 @@ fn text(value: &str, limit: usize) -> bool {
 
 fn source_time(value: Option<&str>, now: DateTime<Utc>) -> Result<(), &'static str> {
     if let Some(value) = value {
-        let at = DateTime::parse_from_rfc3339(value).map_err(|_| "设备来源时间必须是 RFC3339")?;
+        let at = DateTime::parse_from_rfc3339(value).map_err(|_| crate::tr!("设备来源时间必须是 RFC3339", "Device source times must be RFC3339"))?;
         if value.len() > 64 || (at.with_timezone(&Utc) - now).num_milliseconds() > 5_000 {
-            return Err("设备来源时间异常或超前");
+            return Err(crate::tr!("设备来源时间异常或超前", "A device source time is wrong or in the future"));
         }
     }
     Ok(())
 }
 
 pub(super) fn validate(devices: &[PluginWirelessDevice], now: DateTime<Utc>) -> Result<(), &'static str> {
-    if devices.len() > 64 { return Err("无线来源最多返回 64 台设备"); }
+    if devices.len() > 64 { return Err(crate::tr!("无线来源最多返回 64 台设备", "A wireless source can return up to 64 devices")); }
     let mut ids = BTreeSet::new();
     for device in devices {
         if !text(&device.id, 128) || !ids.insert(device.id.as_str()) || !text(&device.name, 80)
@@ -59,7 +59,7 @@ pub(super) fn validate(devices: &[PluginWirelessDevice], now: DateTime<Utc>) -> 
             || device.percent.is_some_and(|percent| percent > 100)
             || !(30..=180).contains(&device.fresh_for_seconds)
             || device.usb_instance.as_ref().is_some_and(|value| !text(value, 512)) {
-            return Err("无线设备的标识、类型、电量或有效期无效");
+            return Err(crate::tr!("无线设备的标识、类型、电量或有效期无效", "A wireless device has an invalid ID, type, battery level or expiry"));
         }
         source_time(device.measured_at_utc.as_deref(), now)?;
         source_time(device.connection_checked_at_utc.as_deref(), now)?;
@@ -68,7 +68,7 @@ pub(super) fn validate(devices: &[PluginWirelessDevice], now: DateTime<Utc>) -> 
             || device.online && device.connection_checked_at_utc.is_none()
             || device.charging.is_some() && device.charging_checked_at_utc.is_none()
             || device.fresh && (!device.online || device.percent.is_none()) {
-            return Err("电量、连接和充电状态需要各自真实来源时间");
+            return Err(crate::tr!("电量、连接和充电状态需要各自真实来源时间", "Battery, connection and charging states each need their own source time"));
         }
     }
     Ok(())

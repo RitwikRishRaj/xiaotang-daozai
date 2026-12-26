@@ -76,6 +76,7 @@ impl ReminderPicker {
         self.error.clear();
     }
     fn label(&self,column:usize,position:i64)->String {
+        if column==1{if let Some(hour)=crate::locale::hour_12(position.rem_euclid(24) as u32){return hour;}}
         if column!=0{return format!("{:02}",position.rem_euclid(if column==1{24}else{60}));}
         let Some(date)=Duration::try_days(position).and_then(|delta|self.origin.checked_add_signed(delta)) else{return String::new()};
         let today=Local::now().date_naive();

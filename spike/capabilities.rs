@@ -116,32 +116,32 @@ pub(super) fn check(runtime: &str, owner: &str, names: &[String]) -> Result<Vec<
     if names.iter().any(|name| name == "wireless.devices")
         && (runtime != "js" || owner != "wireless" || names.iter().any(|name|
             !matches!(name.as_str(), "wireless.devices" | "timer" | "settings" | "storage"))) {
-        return Err("wireless.devices 只接受 wireless 归属的只读脚本来源及 timer、settings、storage".into());
+        return Err(crate::tr!("wireless.devices 只接受 wireless 归属的只读脚本来源及 timer、settings、storage", "wireless.devices only accepts a read-only script source owned by wireless, plus timer, settings and storage").into());
     }
     let mut seen = std::collections::BTreeSet::new();
     let mut surfaces = Vec::new();
     let mut exclusive = None;
     for name in names {
         let Some(capability) = find(name) else {
-            return Err(format!("当前版本不支持能力「{name}」"));
+            return Err(crate::tr!("当前版本不支持能力「{name}」", "This version doesn't support the capability “{name}”";));
         };
         if !seen.insert(name.as_str()) {
-            return Err(format!("能力「{name}」重复声明"));
+            return Err(crate::tr!("能力「{name}」重复声明", "The capability “{name}” is declared twice";));
         }
         if capability.runtime != "*" && capability.runtime != runtime {
-            return Err(format!("能力「{name}」需要 {} 运行环境", capability.runtime));
+            return Err(crate::tr!("能力「{name}」需要 {} 运行环境", "The capability “{name}” needs the {} runtime"; capability.runtime));
         }
         match capability.role {
             Role::Exclusive { owner: required } => {
                 if owner != required {
-                    return Err(format!("能力「{name}」的归属须为 {required}"));
+                    return Err(crate::tr!("能力「{name}」的归属须为 {required}", "The capability “{name}” must be owned by {required}";));
                 }
                 exclusive = Some(name.as_str());
             }
             Role::Output(_) => {
                 let surface = surface_of(name, owner).unwrap();
                 if surfaces.contains(&surface) {
-                    return Err("同一个输出位置只能声明一次，日程归属的 card 已经是日历标注".into());
+                    return Err(crate::tr!("同一个输出位置只能声明一次，日程归属的 card 已经是日历标注", "Each output can be declared once. For calendar plugins, card already is the calendar note").into());
                 }
                 surfaces.push(surface);
             }
@@ -149,44 +149,44 @@ pub(super) fn check(runtime: &str, owner: &str, names: &[String]) -> Result<Vec<
         }
     }
     if seen.contains("action") && !seen.contains("status.page") {
-        return Err("按钮和表单需要同时声明 status.page".into());
+        return Err(crate::tr!("按钮和表单需要同时声明 status.page", "Buttons and forms also need status.page").into());
     }
     if seen.contains("browser.open") && !seen.contains("action") {
-        return Err("打开浏览器链接需要同时声明 action".into());
+        return Err(crate::tr!("打开浏览器链接需要同时声明 action", "Opening browser links also needs action").into());
     }
     if seen.contains("quota.read") && owner != "status" {
-        return Err("AI 额度只读权限仅适用于独立状态页".into());
+        return Err(crate::tr!("AI 额度只读权限仅适用于独立状态页", "Read-only AI quota access is only for standalone status pages").into());
     }
     if seen.contains("apps.launch") && (!cfg!(windows) || owner != "status" || !seen.contains("action")) {
-        return Err("本机应用启动需要 Windows 独立状态页和 action 能力".into());
+        return Err(crate::tr!("本机应用启动需要 Windows 独立状态页和 action 能力", "Launching local apps needs a standalone status page on Windows and action").into());
     }
     if seen.contains("status.canvas") && !seen.contains("status.page") {
-        return Err("自绘画布需要同时声明 status.page".into());
+        return Err(crate::tr!("自绘画布需要同时声明 status.page", "A custom canvas also needs status.page").into());
     }
     if let Some(name) = exclusive {
         if names.iter().any(|other| other != name && other != "settings") {
-            return Err(format!("能力「{name}」只能和 settings 一起声明"));
+            return Err(crate::tr!("能力「{name}」只能和 settings 一起声明", "The capability “{name}” can only be combined with settings";));
         }
         return Ok(surfaces);
     }
     if runtime != "js" {
-        return Err(format!("{runtime} 插件需要声明对应的专属能力"));
+        return Err(crate::tr!("{runtime} 插件需要声明对应的专属能力", "A {runtime} plugin must declare its own matching capability";));
     }
     if owner == "pages" && names.iter().any(|name| !matches!(name.as_str(),
         "island.pinned" | "settings" | "input.state" | "timer" | "storage")) {
-        return Err("页面管理的脚本插件只支持常驻输出、设置、输入状态、定时和存储".into());
+        return Err(crate::tr!("页面管理的脚本插件只支持常驻输出、设置、输入状态、定时和存储", "Pages script plugins only support pinned output, settings, input status, timers and storage").into());
     }
     let Some((_, home)) = SCRIPT_OWNERS.iter().find(|(key, _)| *key == owner) else {
-        return Err(format!("脚本插件的归属须为 tasks、calendar、quota、pages、wireless 或 status，当前为 {owner}"));
+        return Err(crate::tr!("脚本插件的归属须为 tasks、calendar、quota、pages、wireless 或 status，当前为 {owner}", "A script plugin's owner must be tasks, calendar, quota, pages, wireless or status; it is {owner}";));
     };
     if !home.iter().any(|surface| surfaces.contains(surface)) {
         return Err(match owner {
-            "quota" => "AI 额度归属的插件需要声明 quota.source".into(),
-            "status" => "状态页归属的插件需要声明 status.page".into(),
-            "pages" => "页面管理归属的脚本插件需要声明 island.pinned".into(),
-            "calendar" => "日程归属的插件需要声明 card 或 calendar.marker".into(),
-            "wireless" => "无线设备归属的脚本需要声明 wireless.devices".into(),
-            _ => "待办归属的插件需要声明 card".into(),
+            "quota" => crate::tr!("AI 额度归属的插件需要声明 quota.source", "AI quota plugins must declare quota.source").into(),
+            "status" => crate::tr!("状态页归属的插件需要声明 status.page", "Status plugins must declare status.page").into(),
+            "pages" => crate::tr!("页面管理归属的脚本插件需要声明 island.pinned", "Pages script plugins must declare island.pinned").into(),
+            "calendar" => crate::tr!("日程归属的插件需要声明 card 或 calendar.marker", "Calendar plugins must declare card or calendar.marker").into(),
+            "wireless" => crate::tr!("无线设备归属的脚本需要声明 wireless.devices", "Wireless scripts must declare wireless.devices").into(),
+            _ => crate::tr!("待办归属的插件需要声明 card", "Task plugins must declare card").into(),
         });
     }
     Ok(surfaces)

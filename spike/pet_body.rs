@@ -64,11 +64,11 @@ pub(crate) struct Body {
 impl Body {
     pub(super) fn read(source: &str, mut load: impl FnMut(&str, u64) -> Result<Vec<u8>>) -> Result<Self> {
         if source.len() as u64 > SOURCE_LIMIT {
-            return Err(fail("吉祥物角色清单超过 8 KiB"));
+            return Err(fail(crate::tr!("吉祥物角色清单超过 8 KiB", "The mascot character manifest is over 8 KiB")));
         }
         let Entry { version, states } = serde_json::from_str(source)?;
         if version != 1 || !states.contains_key("idle") {
-            return Err(fail("吉祥物角色清单需要 version: 1 和 idle 状态"));
+            return Err(fail(crate::tr!("吉祥物角色清单需要 version: 1 和 idle 状态", "The mascot character manifest needs version: 1 and an idle state")));
         }
         let known = [
             PetState::Awake, PetState::Curious, PetState::Waking, PetState::Happy,
@@ -77,7 +77,7 @@ impl Body {
         ].map(state_name);
         for state in states.keys() {
             if !known.contains(&state.as_str()) {
-                return Err(fail(&format!("未知的吉祥物状态：{state}")));
+                return Err(fail(&crate::tr!("未知的吉祥物状态：{state}", "Unknown mascot state: {state}";)));
             }
         }
         let names: BTreeSet<_> = states.values().map(|clip| clip.image.as_str()).collect();
@@ -88,17 +88,17 @@ impl Body {
                 !stem.is_empty() && stem.len() <= 64
                     && stem.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"-_".contains(&b))
             }) {
-                return Err(fail(&format!("吉祥物图片须引用包根目录的 PNG：{name}")));
+                return Err(fail(&crate::tr!("吉祥物图片须引用包根目录的 PNG：{name}", "Mascot images must point to a PNG in the package root: {name}";)));
             }
             let bytes = load(name, remaining)?;
             if bytes.len() as u64 > remaining {
-                return Err(fail("吉祥物图片合计超过 512 KiB"));
+                return Err(fail(crate::tr!("吉祥物图片合计超过 512 KiB", "Mascot images total more than 512 KiB")));
             }
             remaining -= bytes.len() as u64;
-            let decoder = png(&bytes).map_err(|error| fail(&format!("吉祥物图片 {name} 无效：{error}")))?;
+            let decoder = png(&bytes).map_err(|error| fail(&crate::tr!("吉祥物图片 {name} 无效：{error}", "Mascot image {name} is invalid: {error}";)))?;
             let size = decoder.dimensions();
             image::DynamicImage::from_decoder(decoder)
-                .map_err(|error| fail(&format!("吉祥物图片 {name} 无效：{error}")))?;
+                .map_err(|error| fail(&crate::tr!("吉祥物图片 {name} 无效：{error}", "Mascot image {name} is invalid: {error}";)))?;
             images.insert(name.to_owned(), Sheet { bytes: bytes.into(), size });
         }
         for (state, clip) in &states {
@@ -113,7 +113,7 @@ impl Body {
                     || height % animation.frame_height != 0
                     || animation.frame_count.div_ceil(animation.columns) != height / animation.frame_height
                 {
-                    return Err(fail(&format!("吉祥物状态 {state} 的帧参数与图集尺寸不符")));
+                    return Err(fail(&crate::tr!("吉祥物状态 {state} 的帧参数与图集尺寸不符", "The frame settings for mascot state {state} don't match the image size";)));
                 }
             }
         }
@@ -160,7 +160,7 @@ impl Body {
 
 fn png(bytes: &[u8]) -> Result<PngDecoder<Cursor<&[u8]>>> {
     if !bytes.ends_with(b"\0\0\0\0IEND\xaeB`\x82") {
-        return Err(fail("需要完整的静态 PNG"));
+        return Err(fail(crate::tr!("需要完整的静态 PNG", "A complete static PNG is needed")));
     }
     let mut limits = image::Limits::default();
     limits.max_image_width = Some(SIDE_LIMIT);
@@ -168,7 +168,7 @@ fn png(bytes: &[u8]) -> Result<PngDecoder<Cursor<&[u8]>>> {
     limits.max_alloc = Some(32 * 1024 * 1024);
     let decoder = PngDecoder::with_limits(Cursor::new(bytes), limits)?;
     if decoder.is_apng()? {
-        return Err(fail("请用静态 PNG 排列动画帧"));
+        return Err(fail(crate::tr!("请用静态 PNG 排列动画帧", "Arrange the animation frames in a static PNG")));
     }
     Ok(decoder)
 }

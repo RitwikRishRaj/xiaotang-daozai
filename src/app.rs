@@ -121,6 +121,34 @@ const ARRIVE_PILL: (f32, f32) = (300.0, 0.62);
 const ARRIVE_NOTCH: (f32, f32) = (420.0, 0.78);
 const SWELL_K: (f32, f32) = (420.0, 0.8);
 const PAGE_SLIDE: f32 = 32.0;
+
+/// 一次连续的滚动：触控板的一次滑动（Windows 拆成几十个小步，手指离开后还会渐弱约半秒），或连着拨的几格滚轮。
+#[derive(Default)]
+struct WheelGesture {
+    at: f64,
+    last: f32,
+    /// 还没用掉的滚动量。
+    delta: f32,
+    /// 滚轮一格固定是 40 点；出现其他步长就是触控板或高精度滚轮。
+    touchpad: bool,
+    turned: bool,
+    scrolled: bool,
+    /// 最快速度和之后的最低速度，用来认出渐弱途中的又一次滑动。
+    peak: f32,
+    low: f32,
+}
+
+impl WheelGesture {
+    fn feed(&mut self, t: f64, scroll: f32) {
+        let speed = scroll.abs() / (t - self.at).clamp(0.004, 0.1) as f32;
+        let pushed_again = self.low < self.peak * 0.5 && speed > self.low * 2.0 + 250.0;
+        if t - self.at > 0.18 || self.last * scroll < 0.0 || pushed_again { *self = Self::default(); }
+        if speed > self.peak { (self.peak, self.low) = (speed, speed); } else { self.low = self.low.min(speed); }
+        self.touchpad |= (scroll / 40.0 - (scroll / 40.0).round()).abs() > 0.001;
+        self.delta += scroll;
+        (self.at, self.last) = (t, scroll);
+    }
+}
 const PAGE_TURN_DURATION: f32 = 0.34;
 /// 手指点按展开或触摸操作后保持的时长：抬手后光标可能停在原地，先别急着收起。
 const TOUCH_HOLD: f64 = 3.0;
@@ -1067,9 +1095,8 @@ pub struct App {
     page_to_offset: f32,
     pub(crate) page_t0: f64,
     dots: [Spring; PAGE_NAMES.len()],
-    wheel_delta: f32,
+    wheel: WheelGesture,
     pub(crate) content_scroll: Option<(egui::Id, f32)>,
-    wheel_at: f64,
     wheel_page_at: f64,
 
     // 拖入
@@ -1395,9 +1422,8 @@ impl App {
             page_to_offset: 0.0,
             page_t0: -10.0,
             dots: std::array::from_fn(|i| Spring::new(if i == initial_page { 16.0 } else { 4.0 }, 380.0, 0.86)),
-            wheel_delta: 0.0,
+            wheel: WheelGesture::default(),
             content_scroll: None,
-            wheel_at: -1.0,
             wheel_page_at: -1.0,
             #[cfg(all(windows, feature="sdk-js"))]
             plugin_file_drop: Default::default(),
@@ -1672,7 +1698,7 @@ impl App {
                 } else {
                     detail
                 };
-                self.mail.note = format!("{account}：{detail}");
+                self.mail.note = crate::tr!("{account}：{detail}", "{account}: {detail}";);
                 self.say(if ok {
                     crate::tr!("{account} 连接成功", "Connected to {account}";)
                 } else {
@@ -1927,9 +1953,9 @@ impl App {
         self.calendar.view.loading=self.calendar.feeds.iter().any(|feed|feed.month.loading);
         self.calendar.view.loaded=(!self.calendar.feeds.is_empty() && self.calendar.feeds.iter().all(|feed|feed.month.loaded==Some(month))).then_some(month);
         self.calendar.view.error=self.calendar.feeds.iter().filter(|feed|!feed.month.error.is_empty())
-            .map(|feed|format!("{}：{}",feed.config.provider.label(),feed.month.error)).collect::<Vec<_>>().join("；");
+            .map(|feed|crate::tr!("{}：{}", "{}: {}";feed.config.provider.label(),feed.month.error)).collect::<Vec<_>>().join(crate::tr!("；", "; "));
         self.calendar.view.warning=self.calendar.feeds.iter().filter(|feed|feed.month.loaded==Some(month)&&!feed.month.warning.is_empty())
-            .map(|feed|format!("{}：{}",feed.config.provider.label(),feed.month.warning)).collect::<Vec<_>>().join("；");
+            .map(|feed|crate::tr!("{}：{}", "{}: {}";feed.config.provider.label(),feed.month.warning)).collect::<Vec<_>>().join(crate::tr!("；", "; "));
     }
 
     pub(crate) fn select_calendar_provider(&mut self, provider: calendar::Provider) {
@@ -2426,7 +2452,7 @@ impl App {
                 crate::touch::Gesture::NextPage|crate::touch::Gesture::PrevPage => {
                     // 编辑中不翻页，避免滑动手势打断正在输入的内容。
                     if !self.open || self.is_editing() || self.reveal<=0.9 {continue;}
-                    self.wheel_delta=0.0;
+                    self.wheel.delta=0.0;
                     self.navigate_page(matches!(gesture,crate::touch::Gesture::NextPage));
                 }
             }
@@ -3328,6 +3354,7 @@ impl App {
         self.quota_tick();
         self.weather_tick();
         self.current_hour=env.hour();
+        crate::locale::set_twelve_hour(self.settings.clock_12h);
         self.system_idle=env.idle_seconds;
         self.dt = dt;
         if let Some(at_top)=env.browser_at_top {self.browser_at_top=at_top;}
@@ -3702,7 +3729,7 @@ impl App {
             let (scroll, left, right, esc) = ctx.input(|i| (i.raw_scroll_delta.y, i.key_pressed(egui::Key::ArrowLeft), i.key_pressed(egui::Key::ArrowRight), i.key_pressed(egui::Key::Escape)));
             if esc { self.hover_lock = true; }
             if !editing && (left || right) {
-                self.wheel_delta=0.0;
+                self.wheel.delta=0.0;
                 self.navigate_page(right);
             } else if scroll!=0.0 {
                 let cursor=env.cursor.unwrap()-(self.content_origin(win)+offset).to_vec2();
@@ -3724,15 +3751,16 @@ impl App {
                     }).is_some_and(|area|area.contains(cursor));
                 #[cfg(not(feature="sdk-js"))]
                 let status_scroll=false;
-                if mail_reading || mail_list || music_volume || status_scroll {self.wheel_delta=0.0;}
+                self.wheel.feed(self.t,scroll);
+                // 这一次滑动已经翻过页，渐弱的尾巴不再翻页，也不滚动新页里的列表。
+                if self.wheel.touchpad && self.wheel.turned {
+                    ctx.input_mut(|i|{i.raw_scroll_delta=Vec2::ZERO;i.smooth_scroll_delta=Vec2::ZERO;});
+                }
+                else if mail_reading || mail_list || music_volume || status_scroll {self.wheel.delta=0.0;}
                 else {
-                    // 累积高精度滚轮的小幅输入；停顿或反向时丢弃上一段余量。
-                    if self.t-self.wheel_at>0.18 || self.wheel_delta*scroll<0.0 {self.wheel_delta=0.0;}
-                    self.wheel_at=self.t;
-                    self.wheel_delta+=scroll;
-                    if self.wheel_delta.abs()>=8.0 {
-                        let next=self.wheel_delta<0.0;
-                        self.wheel_delta=0.0;
+                    if self.wheel.delta.abs()>=if self.wheel.scrolled {24.0}else{8.0} {
+                        let next=self.wheel.delta<0.0;
+                        self.wheel.delta=0.0;
                         // 性能 CPU、内存详情的程序列表：滚轮在列表上只滚列表，滚到头也不翻页。
                         let performance_list=self.page==PERFORMANCE_PAGE && crate::performance_ui::list_area().contains(cursor);
                         let performance_max=if performance_list {self.performance_list_max()}else{0};
@@ -3756,16 +3784,19 @@ impl App {
                             let target=if next {(*first+1).min(max)}else{first.saturating_sub(1)};
                             let changed=target!=*first;*first=target;changed
                         });
+                        // 触控板滚列表时约一行高走一行，不再每 8 点跳一行。
+                        self.wheel.scrolled=content_scrolls && self.wheel.touchpad;
                         // 内容溢出时滚动列表并停在边界；未溢出时滚轮翻页。
                         if !editing && !scrolled && !content_scrolls && self.t-self.wheel_page_at>=0.08 {
                             self.navigate_page(next);
                             self.wheel_page_at=self.t;
+                            self.wheel.turned=true;
                         }
                         ctx.input_mut(|i|{i.raw_scroll_delta=Vec2::ZERO;i.smooth_scroll_delta=Vec2::ZERO;});
                     }
                 }
             }
-        } else {self.wheel_delta=0.0;}
+        } else {self.wheel.delta=0.0;}
         let volume_dragging=self.music_volume_open && ctx.is_being_dragged(egui::Id::new(("card-drag",true,"m-volume-track")));
         let time_dragging=self.page==TIME_ISLAND_PAGE
             && ctx.is_being_dragged(egui::Id::new(("card-drag",true,"island-timeline")));
@@ -5925,9 +5956,9 @@ impl App {
         let Some(keys) = self.plugins.keyboard_keys(id) else { return; };
         let Some(button) = c.edge_control(302.0, 5.0, 46.0, 25.0) else { return; };
         let active = self.plugin_keyboard.as_ref().is_some_and(|session| session.plugin == *id);
-        let label = if active { "退出按键" } else { "键盘切页" };
+        let label = if active { crate::tr!("退出按键", "Stop") } else { crate::tr!("键盘切页", "Keys") };
         let response = button.hit(302.0, 5.0, 46.0, 25.0, "plugin-keyboard")
-            .on_hover_text(if active { "按 Esc 或点击退出".into() } else { format!("启用后可按 {} 切页", keys.join("、")) })
+            .on_hover_text(if active { crate::tr!("按 Esc 或点击退出", "Press Esc or click to stop").into() } else { crate::tr!("启用后可按 {} 切页", "Turn on to switch pages with {}"; keys.join(crate::tr!("、", ", "))) })
             .on_hover_cursor(egui::CursorIcon::PointingHand);
         if active || response.hovered() {
             button.fill(302.0, 6.0, 46.0, 23.0, 5.0, Color32::from_white_alpha(27));
@@ -6699,7 +6730,7 @@ impl App {
             if added>0{parts.push(crate::tr!("已添加 {added} 个文件", "Files added: {added}";));}
             if duplicate>0{parts.push(crate::tr!("{duplicate} 个已存在", "Already on shelf: {duplicate}";));}
             if failed>0{parts.push(crate::tr!("{failed} 个无法添加", "Could not add: {failed}";));}
-            parts.join("，")
+            parts.join(crate::tr!("，", ", "))
         };
         self.say(message);
         if added>0 {

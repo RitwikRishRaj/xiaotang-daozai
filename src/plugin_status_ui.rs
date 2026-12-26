@@ -297,7 +297,7 @@ pub(crate) fn draw_attribution(
 ) {
     let mut width = WIDTH;
     if let Some(time) = time {
-        let time = crate::tr!("最近取数 {}", "Last fetched {}"; time.format("%m-%d %H:%M"));
+        let time = crate::tr!("最近取数 {}", "Last fetched {}"; crate::locale::clock(&time.format("%m-%d %H:%M").to_string()));
         width -= c.text_w(&time, size::TINY, W::Regular) + 8.0;
         c.centered_text(LEFT + WIDTH, top + 3.0, &time, size::TINY, W::Regular, theme::DIM, H::Right);
     }
@@ -352,7 +352,7 @@ fn draw_default(c: &Card, status: &PluginStatus, privacy: &SensitiveValues) {
         .observed_at
         .and_then(|at| chrono::DateTime::from_timestamp(at, 0))
     {
-        let time = at.with_timezone(&chrono::Local).format("%m-%d %H:%M");
+        let time = crate::locale::clock(&at.with_timezone(&chrono::Local).format("%m-%d %H:%M").to_string());
         c.centered_text(
             head_x,
             110.0,
@@ -673,7 +673,7 @@ fn draw_components(
                     .observed_at
                     .and_then(|at| chrono::DateTime::from_timestamp(at, 0))
                 {
-                    let time = at.with_timezone(&chrono::Local).format("%m-%d %H:%M");
+                    let time = crate::locale::clock(&at.with_timezone(&chrono::Local).format("%m-%d %H:%M").to_string());
                     c.centered_text(
                         x,
                         center_y,

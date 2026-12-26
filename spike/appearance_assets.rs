@@ -56,10 +56,10 @@ impl Kind {
     pub(crate) fn label(self) -> &'static str {
         match self {
             Self::Skin => crate::tr!("皮肤", "Skin"),
-            Self::Icon => "功能图标",
-            Self::Pet => "吉祥物表情",
+            Self::Icon => crate::tr!("功能图标", "Page icons"),
+            Self::Pet => crate::tr!("吉祥物表情", "Mascot expressions"),
             Self::PetBody => crate::tr!("吉祥物角色", "Mascot Character"),
-            Self::Font => "画布字体",
+            Self::Font => crate::tr!("画布字体", "Canvas font"),
             Self::Lyrics => crate::tr!("歌词样式","Lyrics Style"),
         }
     }
@@ -89,13 +89,13 @@ pub(super) enum Pack {
 impl Pack {
     pub(super) fn decode(kind: Kind, source: &str) -> Result<Self> {
         if source.len() as u64 > kind.limit() {
-            return Err(fail("外观资源入口文件过大"));
+            return Err(fail(crate::tr!("外观资源入口文件过大", "The appearance entry file is too large")));
         }
         Ok(match kind {
             Kind::Skin => Self::Skin(SkinPack::decode(source)?),
             Kind::Icon => Self::Icon(parse_icons(source)?),
             Kind::Pet => Self::Pet(Arc::new(parse_expressions(source)?)),
-            Kind::PetBody => return Err(fail("吉祥物角色包需要加载 PNG 图片")),
+            Kind::PetBody => return Err(fail(crate::tr!("吉祥物角色包需要加载 PNG 图片", "A mascot character pack needs PNG images"))),
             Kind::Font => Self::Font(font_assets::Entry::decode(source)?),
             Kind::Lyrics => Self::Lyrics(crate::lyrics_style::StylePack::decode(source)?),
         })
@@ -148,10 +148,10 @@ impl SkinPack {
         };
         let SkinColors { paper, ink, accent } = entry.colors;
         if paper.is_none() && ink.is_none() && accent.is_none() {
-            return Err(fail("皮肤包至少需要一个颜色令牌"));
+            return Err(fail(crate::tr!("皮肤包至少需要一个颜色令牌", "A skin needs at least one color token")));
         }
         if !matches!(base, Skin::Classic | Skin::Cream) && (paper.is_some() || ink.is_some()) {
-            return Err(fail("毛玻璃和悬浮云皮肤只开放 accent 配色"));
+            return Err(fail(crate::tr!("毛玻璃和悬浮云皮肤只开放 accent 配色", "Frosted glass and floating cloud skins only allow the accent color")));
         }
         if let Some(paper) = paper {
             palette.paper = rgb(&paper)?;
@@ -170,7 +170,7 @@ fn rgb(value: &str) -> Result<[u8; 3]> {
     let hex = value
         .strip_prefix('#')
         .filter(|hex| hex.len() == 6 && hex.bytes().all(|byte| byte.is_ascii_hexdigit()))
-        .ok_or_else(|| fail("颜色须为 #RRGGBB"))?;
+        .ok_or_else(|| fail(crate::tr!("颜色须为 #RRGGBB", "Colors must be #RRGGBB")))?;
     let [_, red, green, blue] = u32::from_str_radix(hex, 16)?.to_be_bytes();
     Ok([red, green, blue])
 }
@@ -193,7 +193,7 @@ fn parse_icons(source: &str) -> Result<BTreeMap<String, Icon>> {
             .keys()
             .all(|key| crate::app::PAGE_SHORTCUT_KEYS.contains(&key.as_str()))
     {
-        return Err(fail("图标包需要至少一个已开放的功能页图标"));
+        return Err(fail(crate::tr!("图标包需要至少一个已开放的功能页图标", "An icon pack needs at least one supported page icon")));
     }
     icons
         .into_iter()
@@ -224,7 +224,7 @@ fn validate_svg(svg: &str) -> Result<()> {
 pub(super) fn load_static_svg(svg: &str, bytes: usize, side: u32) -> Result<eframe::egui::ColorImage> {
     const SVG_NS: &str = "http://www.w3.org/2000/svg";
     if svg.len() > bytes {
-        return Err(fail("SVG 超过大小限制"));
+        return Err(fail(crate::tr!("SVG 超过大小限制", "The SVG is too large")));
     }
     let doc = roxmltree::Document::parse(svg)?;
     let root = doc.root_element();
@@ -242,11 +242,11 @@ pub(super) fn load_static_svg(svg: &str, bytes: usize, side: u32) -> Result<efra
         || view_box[2] < 1.0
         || view_box[3] < 1.0
     {
-        return Err(fail("SVG 功能图标需要有效的 viewBox"));
+        return Err(fail(crate::tr!("SVG 功能图标需要有效的 viewBox", "An SVG page icon needs a valid viewBox")));
     }
     for node in doc.descendants() {
         if node.is_pi() || node.is_text() && !node.text().unwrap_or_default().trim().is_empty() {
-            return Err(fail("SVG 功能图标只接受静态矢量图形"));
+            return Err(fail(crate::tr!("SVG 功能图标只接受静态矢量图形", "SVG page icons can only contain static vector shapes")));
         }
         if !node.is_element() {
             continue;
@@ -258,7 +258,7 @@ pub(super) fn load_static_svg(svg: &str, bytes: usize, side: u32) -> Result<efra
                     "g" | "path" | "rect" | "circle" | "ellipse" | "line" | "polyline" | "polygon"
                 )
         {
-            return Err(fail("SVG 功能图标只接受静态矢量图形"));
+            return Err(fail(crate::tr!("SVG 功能图标只接受静态矢量图形", "SVG page icons can only contain static vector shapes")));
         }
         for attr in node.attributes() {
             let value = attr.value();
@@ -286,7 +286,7 @@ pub(super) fn load_static_svg(svg: &str, bytes: usize, side: u32) -> Result<efra
                 _ => false,
             };
             if attr.namespace().is_some() || !allowed {
-                return Err(fail("SVG 功能图标包含不支持的属性或资源引用"));
+                return Err(fail(crate::tr!("SVG 功能图标包含不支持的属性或资源引用", "The SVG page icon has an unsupported attribute or resource link")));
             }
         }
     }
@@ -307,21 +307,21 @@ fn parse_expressions(source: &str) -> Result<crate::pet_expressions::ExpressionS
     }
     let Entry { mut expressions } = serde_json::from_str(source)?;
     if expressions.is_empty() {
-        return Err(fail("表情包需要至少一个表情序列"));
+        return Err(fail(crate::tr!("表情包需要至少一个表情序列", "An expression pack needs at least one expression")));
     }
     let mut sheets = crate::pet_expressions::ExpressionSheets::default();
     for expression in Expression::ALL {
         if let Some(encoded) = expressions.remove(expression.key()) {
             let limit: usize = 64 * 1024;
             if encoded.len() > limit.div_ceil(3) * 4 {
-                return Err(fail("每个表情的 PNG 序列图最多 64 KiB"));
+                return Err(fail(crate::tr!("每个表情的 PNG 序列图最多 64 KiB", "Each expression's PNG strip is limited to 64 KiB")));
             }
             let bytes = STANDARD.decode(encoded)?;
             if bytes.len() > limit {
-                return Err(fail("每个表情的 PNG 序列图最多 64 KiB"));
+                return Err(fail(crate::tr!("每个表情的 PNG 序列图最多 64 KiB", "Each expression's PNG strip is limited to 64 KiB")));
             }
             if !bytes.ends_with(b"\0\0\0\0IEND\xaeB`\x82") {
-                return Err(fail("表情序列必须是完整的 PNG 图片"));
+                return Err(fail(crate::tr!("表情序列必须是完整的 PNG 图片", "An expression must be a complete PNG image")));
             }
             let mut limits = image::Limits::default();
             limits.max_image_width = Some(144);
@@ -329,14 +329,14 @@ fn parse_expressions(source: &str) -> Result<crate::pet_expressions::ExpressionS
             limits.max_alloc = Some(4 * 1024 * 1024);
             let decoder = image::codecs::png::PngDecoder::with_limits(Cursor::new(&bytes), limits)?;
             if decoder.is_apng()? || decoder.dimensions() != (144, 1440) {
-                return Err(fail("表情须为 144×1440 的单张 PNG 序列图"));
+                return Err(fail(crate::tr!("表情须为 144×1440 的单张 PNG 序列图", "An expression must be a single 144×1440 PNG strip")));
             }
             image::DynamicImage::from_decoder(decoder)?;
             sheets[expression as usize] = Some(bytes);
         }
     }
     if !expressions.is_empty() {
-        return Err(fail("表情包包含未知的表情名称"));
+        return Err(fail(crate::tr!("表情包包含未知的表情名称", "The expression pack has an unknown expression name")));
     }
     Ok(sheets)
 }
@@ -468,11 +468,11 @@ impl LocalPlugins {
 
     pub(crate) fn select_appearance(&mut self, kind: Kind, id: Option<&str>) -> Result<()> {
         if id.is_some_and(|id| self.appearance_package(id, kind).is_none()) {
-            return Err(fail("所选外观资源包未安装或未启用"));
+            return Err(fail(crate::tr!("所选外观资源包未安装或未启用", "The selected appearance pack isn't installed or turned on")));
         }
         if self.appearance.unreadable { self.reload_appearance()?; }
         let mut selection = self.appearance.clone();
-        let slot = selection.get(kind).ok_or_else(|| fail("画布字体随字体包启用"))?;
+        let slot = selection.get(kind).ok_or_else(|| fail(crate::tr!("画布字体随字体包启用", "Canvas fonts turn on with their font pack")))?;
         if slot.as_deref() == id {
             return Ok(());
         }

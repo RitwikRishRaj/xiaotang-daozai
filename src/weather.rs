@@ -555,7 +555,7 @@ pub fn parse(place: &str, value: &Value) -> Result<Snapshot, String> {
 /// `17:42` 形式的更新时间。
 pub fn clock(at: i64) -> String {
     chrono::DateTime::from_timestamp(at, 0)
-        .map(|t| t.with_timezone(&chrono::Local).format("%H:%M").to_string())
+        .map(|t| crate::locale::clock(&t.with_timezone(&chrono::Local).format("%H:%M").to_string()))
         .unwrap_or_else(|| "--:--".into())
 }
 

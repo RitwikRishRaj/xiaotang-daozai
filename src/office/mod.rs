@@ -141,13 +141,13 @@ pub(crate) fn postpone(items: &mut [TodoItem], today: NaiveDate) -> usize {
 }
 
 fn clock_text(at: i64) -> String {
-    chrono::DateTime::from_timestamp(at, 0).map_or(String::new(), |at| at.with_timezone(&chrono::Local).format("%H:%M").to_string())
+    chrono::DateTime::from_timestamp(at, 0).map_or(String::new(), |at| crate::locale::clock(&at.with_timezone(&chrono::Local).format("%H:%M").to_string()))
 }
 
 /// 日期相对今天的说法：今天只写时间，其他写月日。
 fn due_text(due: &str, today: &str) -> String {
-    let (day, time) = (due.get(..10).unwrap_or(""), due.get(11..16).unwrap_or(""));
-    if day == today { time.into() } else { format!("{} {time}", due.get(5..10).unwrap_or("").replace('-', "/")) }
+    let (day, time) = (due.get(..10).unwrap_or(""), crate::locale::clock(due.get(11..16).unwrap_or("")));
+    if day == today { time } else { format!("{} {time}", due.get(5..10).unwrap_or("").replace('-', "/")) }
 }
 
 impl App {
@@ -569,7 +569,7 @@ impl App {
         let clips = |filter: &str| -> Vec<Found> {
             if !self.clipboard_active() { return Vec::new(); }
             self.clipboard.lock().items.iter().filter(|clip| clip.text.to_lowercase().contains(filter)).take(3)
-                .map(|clip| Found { action: Action::Clip(clip.text.clone()), kind: crate::tr!("剪贴板", "Clipboard"), text: crate::clipboard::preview(&clip.text.chars().take(200).collect::<String>()), note: clip.at.clone() }).collect()
+                .map(|clip| Found { action: Action::Clip(clip.text.clone()), kind: crate::tr!("剪贴板", "Clipboard"), text: crate::clipboard::preview(&clip.text.chars().take(200).collect::<String>()), note: crate::locale::clock(&clip.at) }).collect()
         };
         let now = calendar_now(env);
         let base = calendar_today(env).and_time(chrono::DateTime::from_timestamp(now, 0).map_or_else(Default::default, |at| at.with_timezone(&chrono::Local).time()));
@@ -579,7 +579,7 @@ impl App {
                 let days = (due.date() - base.date()).num_days();
                 let day = match days { 0 => crate::tr!("今天", "Today").to_owned(), 1 => crate::tr!("明天", "Tomorrow").to_owned(), 2 => crate::tr!("后天", "In 2 days").to_owned(),
                     _ => format!("{}/{} {}{}", due.month(), due.day(), crate::tr!("周", ""), crate::model::weekday_names()[due.weekday().num_days_from_monday() as usize]) };
-                format!("{day} {:02}:{:02}", due.hour(), due.minute())
+                crate::locale::clock(&format!("{day} {:02}:{:02}", due.hour(), due.minute()))
             });
             found.push(Found { action: Action::New, kind: crate::tr!("新待办", "New task"), text: draft.title, note });
         }
@@ -591,7 +591,7 @@ impl App {
         if self.module_on(CALENDAR_PAGE) {
             let events = (0..14).flat_map(|shift| self.calendar_entries(calendar_today(env) + Duration::days(shift))).map(|entry| entry.event)
                 .filter(|event| !has_ended(event, now) && event.title.to_lowercase().contains(&needle)).take(2);
-            found.extend(events.map(|event| Found { action: Action::Event(event.clone()), kind: crate::tr!("日程", "Event"), text: event.title.clone(), note: event.at.clone() }));
+            found.extend(events.map(|event| Found { action: Action::Event(event.clone()), kind: crate::tr!("日程", "Event"), text: event.title.clone(), note: crate::locale::clock(&event.at) }));
         }
         if self.mail_active() && !self.office_protecting() {
             found.extend(self.mail.recent.iter().map(|mail| self.display_mail(mail)).filter(|mail| mail.subject.to_lowercase().contains(&needle) || mail.from.to_lowercase().contains(&needle)).take(2)
@@ -776,7 +776,7 @@ impl App {
             self.row_hover(c, area, ("office-held", index), 0).on_hover_text(format!("{}\n{}", missed.title, missed.body));
             let title = c.fit(&missed.title, 13.0, W::Semibold, 130.0);
             c.centered_text(list.left(), mid, &title, 13.0, W::Semibold, theme::WHITE, H::Left);
-            self.text(c, list.right(), mid, &missed.at, 11.5, theme::GRAY, H::Right);
+            self.text(c, list.right(), mid, &crate::locale::clock(&missed.at), 11.5, theme::GRAY, H::Right);
             let x = list.left() + 12.0 + c.text_w(&title, 13.0, W::Semibold);
             self.text(c, x, mid, &c.fit(&missed.body, 13.0, W::Regular, list.right() - 46.0 - x), 13.0, theme::GRAY, H::Left);
         }

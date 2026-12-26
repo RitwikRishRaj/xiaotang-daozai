@@ -94,7 +94,7 @@ impl App {
                 ui.spacing_mut().item_spacing.y=8.0;
                 ui.add(egui::Label::new(egui::RichText::new(&item.subject).size(20.0).strong().color(Color32::WHITE)).wrap());
                 egui::Grid::new("mail-reader-meta").spacing([12.0,5.0]).show(ui,|ui|{
-                    for (label,text) in [(crate::tr!("发件人", "From"),&item.from),(crate::tr!("收件邮箱", "To"),&item.account),(crate::tr!("时间", "Time"),&item.time)]{
+                    for (label,text) in [(crate::tr!("发件人", "From"),&item.from),(crate::tr!("收件邮箱", "To"),&item.account),(crate::tr!("时间", "Time"),&crate::locale::clock(&item.time))]{
                         ui.label(egui::RichText::new(label).color(Color32::from_gray(160)));
                         ui.label(egui::RichText::new(text).color(Color32::from_gray(220)));ui.end_row();
                     }
@@ -116,7 +116,7 @@ impl App {
                 });
                 if let Some(event)=&item.meeting {
                     ui.horizontal_wrapped(|ui|{
-                        ui.label(crate::tr!("日程 · {} · {}", "Event · {} · {}";event.at,event.title));
+                        ui.label(crate::tr!("日程 · {} · {}", "Event · {} · {}";crate::locale::clock(&event.at),event.title));
                         if ui.button(if self.mail_event_ignored(event){crate::tr!("恢复日程", "Restore event")}else{crate::tr!("忽略日程", "Dismiss event")}).clicked(){toggle=Some(event.clone());}
                     });
                 }

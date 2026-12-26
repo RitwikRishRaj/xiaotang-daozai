@@ -77,7 +77,7 @@ impl Quota {
             rows.push(crate::tr!("{}：剩余 {value}{used}", "{}: {value} left{used}";a.label));
         }
         if self.amounts.iter().any(|a|a.displayable()&&matches!(a.scope,Scope::Subscription)){
-            if let Some(at) = self.expires_at.and_then(|t|chrono::DateTime::from_timestamp(t,0)) { rows.push(crate::tr!("到期 {} UTC", "Expires {} UTC";at.format("%Y-%m-%d %H:%M"))); }
+            if let Some(at) = self.expires_at.and_then(|t|chrono::DateTime::from_timestamp(t,0)) { rows.push(crate::tr!("到期 {} UTC", "Expires {} UTC";crate::locale::clock(&at.format("%Y-%m-%d %H:%M").to_string()))); }
         }
         rows.join("\n")
     }
@@ -220,7 +220,7 @@ pub fn parse_sub2api(v:&Value)->Result<Snapshot,String> {
                 let mut seen=std::collections::HashSet::new();
                 for row in rows {
                     if !row["unit"].is_null()&&row["unit"]!="USD"{return Err(crate::tr!("站点返回了未知的额度单位", "The site returned an unknown quota unit").into());}
-                    let (label,seconds)=match row["window"].as_str(){Some("5h")=>("5 小时",18000),Some("1d")=>("每日",86400),Some("7d")=>("每周",604800),_=>return Err("站点返回了未知的限额周期".into())};
+                    let (label,seconds)=match row["window"].as_str(){Some("5h")=>("5 小时",18000),Some("1d")=>("每日",86400),Some("7d")=>("每周",604800),_=>return Err(crate::tr!("站点返回了未知的限额周期", "The site returned an unknown quota period").into())};
                     if !seen.insert(seconds){return Err(crate::tr!("站点返回了重复的限额周期", "The site returned a duplicate limit period").into());}
                     let limit=nonnegative(row,"limit")?;let used=nonnegative(row,"used")?;let remaining=required(row,"remaining")?;
                     // Official rate_limits fields are USD spending limits, not request counts.

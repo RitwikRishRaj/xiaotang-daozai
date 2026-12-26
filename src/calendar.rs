@@ -803,7 +803,7 @@ impl ReadReport {
         if self.unsupported>0{parts.push(crate::tr!("{} 条待办等非日程记录已跳过", "Tasks and other non-events skipped: {}";self.unsupported));}
         if self.limited{parts.push(crate::tr!("已达到读取上限，结果可能不完整", "The read limit was reached. Some results may be missing.").into());}
         if !parts.is_empty(){if let Some(issue)=&self.issue{parts.push(issue.clone());}}
-        parts.join("；")
+        parts.join(crate::tr!("；", "; "))
     }
 }
 pub struct ParsedEvents {pub events:Vec<crate::mail::Meeting>,pub report:ReadReport}

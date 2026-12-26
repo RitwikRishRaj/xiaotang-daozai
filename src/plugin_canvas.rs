@@ -912,7 +912,7 @@ impl Budget<'_> {
             if !hover.details.is_empty() && (hover.hint.is_some() || raw.hit.is_none() || hover.details.len() > 10
                 || hover.details.iter().any(|line| !crate::plugin_status::valid_text(line, 96)))
             {
-                return Err("画布悬停详情需要可聚焦的点击区域及 1 至 10 行有效文字".into());
+                return Err(crate::tr!("画布悬停详情需要可聚焦的点击区域及 1 至 10 行有效文字", "Canvas hover details need a focusable click area and 1 to 10 valid lines of text").into());
             }
             if let Some(hint) = &hover.hint {
                 if !crate::plugin_status::valid_text(hint, 40) {

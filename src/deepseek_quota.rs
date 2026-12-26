@@ -15,7 +15,7 @@ impl Balance {
     }
     pub fn compact(&self,decimals:Option<u8>)->String{
         let n=self.total;let magnitude=n.abs();
-        let (value,suffix)=if magnitude>=100_000_000.0{(n/100_000_000.0,"亿")}else if magnitude>=10_000.0{(n/10_000.0,"万")}else if magnitude>=1000.0{(n/1000.0,"k")}else{(n,"")};
+        let (value,suffix)=if crate::locale::is_english(){if magnitude>=1_000_000.0{(n/1_000_000.0,"M")}else if magnitude>=1000.0{(n/1000.0,"k")}else{(n,"")}}else if magnitude>=100_000_000.0{(n/100_000_000.0,"亿")}else if magnitude>=10_000.0{(n/10_000.0,"万")}else if magnitude>=1000.0{(n/1000.0,"k")}else{(n,"")};
         if let Some(digits)=decimals {
             // 从十进制文本截取，不让 0.29 乘 100 后的浮点误差少显示一分。
             let mut text=value.to_string();
@@ -56,7 +56,7 @@ fn save(slot:&str,key:&str)->Result<(),String>{credential(slot)?.set_password(ke
 #[cfg(not(windows))]
 fn save(_slot:&str,_key:&str)->Result<(),String>{Err(crate::tr!("当前系统不支持安全保存 API Key", "This system doesn't support saving the API Key securely").into())}
 #[cfg(windows)]
-fn load(slot:&str)->Result<String,String>{credential(slot)?.get_password().map_err(|error|match error {keyring::Error::NoEntry=>"未找到已保存的 DeepSeek API Key，请重新连接".into(),_=>crate::tr!("暂时无法读取 Windows 凭据，请稍后重试", "Can't read Windows credentials right now. Try again later").into()})}
+fn load(slot:&str)->Result<String,String>{credential(slot)?.get_password().map_err(|error|match error {keyring::Error::NoEntry=>crate::tr!("未找到已保存的 DeepSeek API Key，请重新连接", "The saved DeepSeek API key is missing. Please reconnect").into(),_=>crate::tr!("暂时无法读取 Windows 凭据，请稍后重试", "Can't read Windows credentials right now. Try again later").into()})}
 #[cfg(not(windows))]
 fn load(_slot:&str)->Result<String,String>{Err(crate::tr!("当前系统不支持读取 API Key", "This system can't read API keys").into())}
 pub fn forget(account:&Account){

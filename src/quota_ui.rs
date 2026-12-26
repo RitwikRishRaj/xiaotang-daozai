@@ -295,7 +295,7 @@ fn reset_text(at:Option<i64>,now:&chrono::DateTime<chrono::Local>)->String {
     let at=at.with_timezone(&chrono::Local);
     if at.timestamp()<=now.timestamp(){return crate::tr!("等待刷新", "Waiting to refresh").into();}
     let format=if at.date_naive()==now.date_naive(){crate::tr!("今天 %H:%M 重置", "Resets today at %H:%M")}else if at.year()==now.year(){crate::tr!("%-m月%-d日 %H:%M 重置", "Resets %b %-d at %H:%M")}else{crate::tr!("%Y/%-m/%-d %H:%M 重置", "Resets %Y/%-m/%-d at %H:%M")};
-    at.format(format).to_string()
+    crate::locale::clock(&at.format(format).to_string())
 }
 
 fn antigravity_value(window: &quota::antigravity::UsageWindow) -> String {
@@ -372,7 +372,7 @@ fn draw_plugin_quota(c:&Card,name:&str,quota:&crate::quota_plugin::PluginQuota){
         }
     }
     if let Some(at)=quota.expires_at.and_then(|at|chrono::DateTime::from_timestamp(at,0)){
-        let text=crate::tr!("{} 到期", "Expires {}";at.with_timezone(&chrono::Local).format("%Y/%-m/%-d %H:%M"));
+        let text=crate::tr!("{} 到期", "Expires {}";crate::locale::clock(&at.with_timezone(&chrono::Local).format("%Y/%-m/%-d %H:%M").to_string()));
         if compact {
             c.text(103.0, 154.0, &c.fit(&text, 9.0, W::Regular, 130.0), 9.0, W::Regular, theme::GRAY, H::Center);
         } else {
@@ -405,7 +405,7 @@ fn snapshot_details(snapshot:&Snapshot)->String{
         }
         if let Some(credits)=details.credits{
             let time=details.credits_at.and_then(|at|chrono::DateTime::from_timestamp(at,0))
-                .map(|at|crate::tr!(" · {} 查询", " · checked {}";at.with_timezone(&chrono::Local).format("%H:%M"))).unwrap_or_default();
+                .map(|at|crate::tr!(" · {} 查询", " · checked {}";crate::locale::clock(&at.with_timezone(&chrono::Local).format("%H:%M").to_string()))).unwrap_or_default();
             lines.push(crate::tr!("AI 积分：{credits}{time}", "AI credits: {credits}{time}";));
         }
         if lines.is_empty(){lines.push(crate::tr!("额度暂不可用", "Quota unavailable").into());}
@@ -426,7 +426,7 @@ fn kiro_details(snapshot:&Snapshot)->String{
     let Some(details)=&snapshot.kiro else{return String::new();};
     let mut lines=details.pools.iter().map(|p|{
         let time=if let Some(at)=p.expires{
-            chrono::DateTime::from_timestamp(at,0).map(|t|crate::tr!("{} 到期", "Expires {}";t.with_timezone(&chrono::Local).format("%Y/%-m/%-d %H:%M"))).unwrap_or_default()
+            chrono::DateTime::from_timestamp(at,0).map(|t|crate::tr!("{} 到期", "Expires {}";crate::locale::clock(&t.with_timezone(&chrono::Local).format("%Y/%-m/%-d %H:%M").to_string()))).unwrap_or_default()
         }else if p.reset.is_some(){reset_text(p.reset,&chrono::Local::now())}else{String::new()};
         crate::tr!("{}：{} 点{}", "{}: {} credits{}";quota::display_label(&p.label),p.amount.full(),if time.is_empty(){String::new()}else{format!(" · {time}")})
     }).collect::<Vec<_>>();
@@ -708,7 +708,7 @@ impl App {
         let colors=accent_colors(&self.quota.config,a);
         if let Some(s)=snapshot.filter(|s|s.at>0){
             if let Some(at)=chrono::DateTime::from_timestamp(s.at,0){
-                let at=at.with_timezone(&chrono::Local);let time=at.format(if at.date_naive()==chrono::Local::now().date_naive(){"%H:%M"}else{"%m/%d %H:%M"}).to_string();
+                let at=at.with_timezone(&chrono::Local);let time=crate::locale::clock(&at.format(if at.date_naive()==chrono::Local::now().date_naive(){"%H:%M"}else{"%m/%d %H:%M"}).to_string());
                 let busy=self.quota.busy.contains(&a.id);let stale=self.quota.stale.get(&a.id);
                 let status=if busy{format!("{} · {time}",if a.provider==Provider::Claude{crate::tr!("读取中…", "Reading…")}else{crate::tr!("正在更新…", "Updating…")})}
                     else if stale.map(String::as_str)==Some(quota::KIMI_RELOGIN){crate::tr!("上次记录 · 请在 Kimi Code 重新登录", "Last record · Sign in again in Kimi Code").to_owned()}
@@ -1002,7 +1002,7 @@ impl App {
                                 if ui.button(crate::tr!("安装或更新 CLI", "Install or update CLI")).clicked(){self.pending.push(Cmd::OpenUrl(quota::antigravity::INSTALL_URL.into()));}
                             }
                         }
-                        if let Some(s)=snapshot{let time=chrono::DateTime::from_timestamp(s.at,0).map(|at|at.with_timezone(&chrono::Local).format(if a.provider==Provider::Claude{crate::tr!("%m-%d %H:%M 本地记录", "Local record %m-%d %H:%M")}else{crate::tr!("%H:%M 更新", "Updated %H:%M")}).to_string()).unwrap_or_default();ui.label(egui::RichText::new(time).size(10.0).color(ui.visuals().weak_text_color()));}
+                        if let Some(s)=snapshot{let time=chrono::DateTime::from_timestamp(s.at,0).map(|at|at.with_timezone(&chrono::Local).format(if a.provider==Provider::Claude{crate::tr!("%m-%d %H:%M 本地记录", "Local record %m-%d %H:%M")}else{crate::tr!("%H:%M 更新", "Updated %H:%M")}).to_string()).map(|time|crate::locale::clock(&time)).unwrap_or_default();ui.label(egui::RichText::new(time).size(10.0).color(ui.visuals().weak_text_color()));}
                     });
                     if !a.provider.balance(){
                         let mut color=self.quota.config.colors.get(&a.id).copied().unwrap_or_default();color_picker(ui,a.provider,&mut color);

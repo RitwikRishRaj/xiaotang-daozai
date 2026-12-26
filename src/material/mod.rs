@@ -520,7 +520,7 @@ impl Runtime {
         self.ready = !needs_backdrop || has_plate;
         if let Some(shape) = shape {
             if self.budget.exceeded(started.elapsed()) {
-                return Err("材质通道连续 120 帧超过 4 ms".into());
+                return Err(crate::tr!("材质通道连续 120 帧超过 4 ms", "The material took over 4 ms for 120 frames in a row").into());
             }
             // 有底片时，透镜接管旧底色的位置，让边缘透明处直接接到桌面。
             let slot = if self.options.builtin_lens && has_plate {

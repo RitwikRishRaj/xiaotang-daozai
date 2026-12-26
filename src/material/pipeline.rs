@@ -303,8 +303,7 @@ fn validate_shader(source: &str) -> Result<(wgpu::naga::Module, bool), String> {
         if let Some(binding) = &variable.binding {
             let span = module.global_variables.get_span(handle).to_range();
             if span.is_none_or(|span| span.end > PRELUDE.len()) {
-                return Err(format!(
-                    "材质声明了接口以外的 @group({}) @binding({})",
+                return Err(crate::tr!("材质声明了接口以外的 @group({}) @binding({})", "The material uses an unsupported @group({}) @binding({})";
                     binding.group, binding.binding
                 ));
             }

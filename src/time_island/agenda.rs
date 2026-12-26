@@ -185,7 +185,7 @@ impl Agenda {
         if all_day {
             stamp.push_str(crate::tr!("全天", "All day"));
         } else {
-            stamp.push_str(&at.format("%H:%M").to_string());
+            stamp.push_str(&crate::locale::clock(&at.format("%H:%M").to_string()));
         }
         let page = if matches!(focus, Focus::Event(..)) { CALENDAR_PAGE } else { TODO_PAGE };
         let plans = if all_day { &mut self.extras } else { &mut self.plans };
@@ -291,7 +291,7 @@ impl Agenda {
         } else {
             local_time(at).format("%H:%M").to_string()
         };
-        c.centered_text(54., 55., &format!("{clock}  ·  {label}  {count}"), 11., W::Semibold, fg, H::Left);
+        c.centered_text(54., 55., &format!("{}  ·  {label}  {count}", crate::locale::clock(&clock)), 11., W::Semibold, fg, H::Left);
         let back = c.hit(320., 41., 52., 26., "island-list-close").on_hover_cursor(egui::CursorIcon::PointingHand);
         c.fill(321., 44., 48., 21., 10.5, paint::alpha(fg, if back.hovered() { 0.19 } else { 0.09 }));
         c.centered_text(345., 55., crate::tr!("返回", "Back"), 10., W::Semibold, fg, H::Center);

@@ -197,7 +197,7 @@ impl Login {
         });
         Ok((Self{rx,cancel},url))
     }
-    pub fn poll(&self)->Option<Result<Connected,String>>{match self.rx.try_recv(){Ok(result)=>Some(result),Err(mpsc::TryRecvError::Disconnected)=>Some(Err("登录连接已结束，请重试".into())),Err(mpsc::TryRecvError::Empty)=>None}}
+    pub fn poll(&self)->Option<Result<Connected,String>>{match self.rx.try_recv(){Ok(result)=>Some(result),Err(mpsc::TryRecvError::Disconnected)=>Some(Err(crate::tr!("登录连接已结束，请重试", "The sign-in connection ended. Please try again").into())),Err(mpsc::TryRecvError::Empty)=>None}}
 }
 impl Drop for Login {fn drop(&mut self){self.cancel.store(true,Ordering::Relaxed);}}
 

@@ -294,7 +294,7 @@ fn loopback_secret(plugin: &str, bearer: bool) -> std::io::Result<Option<String>
     if !bearer { return Ok(None); }
     source_https::load_secret(&source_https::secret_key(plugin, source_write::SECRET_SLOT))?
         .filter(|value| source_write::valid_token(value)).map(Some)
-        .ok_or_else(|| std::io::Error::other("缺少本机数据源凭据"))
+        .ok_or_else(|| std::io::Error::other(crate::tr!("缺少本机数据源凭据", "Local data source credential is missing")))
 }
 
 fn default_refresh() -> u32 {
@@ -570,7 +570,7 @@ fn bounded(path: &Path, max: u64) -> Result<String> {
         .take(max + 1)
         .read_to_end(&mut bytes)?;
     if bytes.len() as u64 > max {
-        return Err(fail("文件过大"));
+        return Err(fail(crate::tr!("文件过大", "The file is too large")));
     }
     Ok(String::from_utf8(bytes)?)
 }
@@ -623,14 +623,12 @@ impl Manifest {
         // 先检查版本，使未来清单新增的字段能够得到明确的升级提示。
         let ApiHeader { api } = serde_json::from_str(contents)?;
         if api > u64::from(API_VERSION) {
-            return Err(fail(&format!(
-                "需要更新岛仔。此插件需要 API v{api}，当前支持 v{API_VERSION}"
-            )));
+            return Err(fail(&crate::tr!("需要更新岛仔。此插件需要 API v{api}，当前支持 v{API_VERSION}", "Update Daozai first. This plugin needs API v{api}; this version supports v{API_VERSION}";)));
         }
         let manifest: Self = serde_json::from_str(contents)?;
         manifest.validate()?;
         if manifest.cover.is_none() {
-            return Err(fail("请在插件清单中声明 cover: \"cover.png\""));
+            return Err(fail(crate::tr!("请在插件清单中声明 cover: \"cover.png\"", "Declare cover: \"cover.png\" in the plugin manifest")));
         }
         Ok(manifest)
     }
@@ -776,70 +774,70 @@ impl Manifest {
                 .split('.')
                 .all(|v| v.parse::<u32>().is_ok_and(|n| n.to_string() == v))
         {
-            return Err(fail("请核对插件 ID、作者、版本和 API 版本"));
+            return Err(fail(crate::tr!("请核对插件 ID、作者、版本和 API 版本", "Check the plugin ID, author, version and API version")));
         }
         if m.source_file_optional && m.source_kind() != Some(SourceKind::File) {
-            return Err(fail("sourceFileOptional 仅用于 source.read: file"));
+            return Err(fail(crate::tr!("sourceFileOptional 仅用于 source.read: file", "sourceFileOptional only works with source.read: file")));
         }
         let min_refresh = m.min_refresh_seconds();
         if !(min_refresh..=86400).contains(&m.refresh_seconds) {
-            return Err(fail(&format!("refreshSeconds 须为 {min_refresh}～86400 秒")));
+            return Err(fail(&crate::tr!("refreshSeconds 须为 {min_refresh}～86400 秒", "refreshSeconds must be {min_refresh}–86400 seconds";)));
         }
         capabilities::check(&m.runtime, &m.owner, &m.capabilities).map_err(|e| fail(&e))?;
         let christmas = m.has_capability("appearance.christmas");
         if christmas != (m.id == CHRISTMAS_PLUGIN)
             || christmas && (!cfg!(windows) || m.owner != "status" || !m.permissions.is_empty())
         {
-            return Err(fail("圣诞桌面能力仅适用于 Windows 上的官方圣诞桌面插件"));
+            return Err(fail(crate::tr!("圣诞桌面能力仅适用于 Windows 上的官方圣诞桌面插件", "The Christmas desktop capability is only for the official Christmas desktop plugin on Windows")));
         }
         if m.has_capability("wireless.devices") && (m.permissions.len() != 1
             || !matches!(m.permissions.get(SOURCE_PERMISSION).and_then(Value::as_str), Some("file" | "loopback"))) {
-            return Err(fail("无线设备来源需要用户授权的 file 或 loopback 只读数据源"));
+            return Err(fail(crate::tr!("无线设备来源需要用户授权的 file 或 loopback 只读数据源", "A wireless device source needs a read-only file or loopback source approved by the user")));
         }
         if m.navigation_icon.is_some() && (m.owner != "status" || !m.has_capability("status.page")) {
-            return Err(fail("navigationIcon 只适用于声明了 status.page 的独立功能插件"));
+            return Err(fail(crate::tr!("navigationIcon 只适用于声明了 status.page 的独立功能插件", "navigationIcon only works for standalone plugins that declare status.page")));
         }
         if m.title_accent.as_deref().is_some_and(|suffix| {
             !m.has_capability("status.page")
                 || !crate::plugin_status::valid_text(suffix, 80)
                 || !m.name.strip_suffix(suffix).is_some_and(|prefix| !prefix.trim().is_empty())
         }) {
-            return Err(fail("titleAccent 必须是状态页插件名称的一段末尾文字"));
+            return Err(fail(crate::tr!("titleAccent 必须是状态页插件名称的一段末尾文字", "titleAccent must match the end of the status page plugin's name")));
         }
         if m.has_capability("event") != m.events.is_some()
             || m.events.as_ref().is_some_and(|events| {
                 events.is_empty() || events.iter().enumerate().any(|(i, event)| events[..i].contains(event))
             })
         {
-            return Err(fail("声明 event 时须在 events 中订阅至少一个事件，每种事件只能声明一次"));
+            return Err(fail(crate::tr!("声明 event 时须在 events 中订阅至少一个事件，每种事件只能声明一次", "When declaring event, subscribe to at least one event in events, each only once")));
         }
         if m.events.as_ref().is_some_and(|events| events.contains(&EventName::DeviceUse))
             && (!cfg!(windows) || m.owner != "status")
         {
-            return Err(fail("device.use 需要 Windows 独立状态页"));
+            return Err(fail(crate::tr!("device.use 需要 Windows 独立状态页", "device.use needs a standalone status page on Windows")));
         }
         let keyboard_event = m.events.as_ref().is_some_and(|events| events.contains(&EventName::KeyboardKey));
         if keyboard_event != m.keyboard_keys.is_some() || keyboard_event != m.has_capability("navigation.goto")
             || m.keyboard_keys.as_deref().is_some_and(|keys| m.owner != "status" || !plugin_keyboard::valid_keys(keys))
         {
-            return Err(fail("键盘切页仅适用于状态页，须同时声明 keyboard.key、navigation.goto 和不重复的数字键"));
+            return Err(fail(crate::tr!("键盘切页仅适用于状态页，须同时声明 keyboard.key、navigation.goto 和不重复的数字键", "Keyboard page switching only works on status pages and needs keyboard.key, navigation.goto and unique number keys")));
         }
         let selection = m.events.as_ref().is_some_and(|events| events.contains(&EventName::SelectionTriggered));
         if selection != m.has_capability("selection.read")
             || selection && (!cfg!(windows) || m.owner != "status")
         {
-            return Err(fail("划词读取需要 Windows 独立状态页，并同时声明 selection.read 和 selection.triggered"));
+            return Err(fail(crate::tr!("划词读取需要 Windows 独立状态页，并同时声明 selection.read 和 selection.triggered", "Reading selected text needs a standalone status page on Windows, with both selection.read and selection.triggered")));
         }
         if (m.has_capability("codex.tasks") || m.has_capability("file.drop")) && (!cfg!(windows) || m.owner != "status") {
-            return Err(fail("Codex 任务与文件拖放需要 Windows 独立状态页"));
+            return Err(fail(crate::tr!("Codex 任务与文件拖放需要 Windows 独立状态页", "Codex tasks and file drop need a standalone status page on Windows")));
         }
         if m.has_capability("input.state") && (!cfg!(windows) || m.owner != "status" && !m.is_pinned_component()) {
-            return Err(fail("输入状态需要 Windows 状态页或页面管理中的常驻组件"));
+            return Err(fail(crate::tr!("输入状态需要 Windows 状态页或页面管理中的常驻组件", "Input status needs a Windows status page or a pinned widget")));
         }
         #[cfg(windows)]
         {
             if m.has_capability("file.drop") != m.file_drop.is_some() {
-                return Err(fail("file.drop 能力须同时声明 fileDrop.extensions"));
+                return Err(fail(crate::tr!("file.drop 能力须同时声明 fileDrop.extensions", "The file.drop capability also needs fileDrop.extensions")));
             }
             if let Some(spec) = &m.file_drop {
                 spec.validate()?;
@@ -848,26 +846,26 @@ impl Manifest {
         if (!m.data.is_empty() || m.timezones) && m.runtime != "js"
             || !package_data::valid_names(&m.data)
         {
-            return Err(fail("只有脚本插件可声明时区与包根目录中的 JSON 数据文件"));
+            return Err(fail(crate::tr!("只有脚本插件可声明时区与包根目录中的 JSON 数据文件", "Only script plugins can declare time zones and JSON data files in the package root")));
         }
         settings_info::validate(m)?;
         if let Some(layout) = &m.status_layout {
             if !m.is_status_page() {
-                return Err(fail("statusLayout 只适用于声明了 status.page 的插件"));
+                return Err(fail(crate::tr!("statusLayout 只适用于声明了 status.page 的插件", "statusLayout only works for plugins that declare status.page")));
             }
             layout.validate().map_err(fail)?;
             if !layout.canvas_fields.is_empty() && !m.has_capability("action") {
-                return Err(fail("画布输入框需要声明 action"));
+                return Err(fail(crate::tr!("画布输入框需要声明 action", "Canvas input fields need the action capability")));
             }
             if !m.has_capability("status.canvas") && layout.components.iter().any(|component| {
                 matches!(component, crate::plugin_status::StatusComponent::Canvas {})
             }) {
-                return Err(fail("画布布局组件需要声明 status.canvas"));
+                return Err(fail(crate::tr!("画布布局组件需要声明 status.canvas", "Canvas layout components need status.canvas")));
             }
             if !m.has_capability("action") && layout.components.iter().any(|component| {
                 matches!(component, crate::plugin_status::StatusComponent::Actions {} | crate::plugin_status::StatusComponent::Fields {})
             }) {
-                return Err(fail("状态页的按钮和表单组件需要 action 能力"));
+                return Err(fail(crate::tr!("状态页的按钮和表单组件需要 action 能力", "Buttons and forms on a status page need the action capability")));
             }
         }
         #[cfg(windows)]
@@ -879,14 +877,14 @@ impl Manifest {
                     (field.key.clone(), field.default.clone())
                 }).collect();
                 if (!https && !(action && network.only_hosts())) || !network.valid(&defaults) {
-                    return Err(fail("HTTPS 数据源或宿主打开链接需要有效的域名白名单和地址"));
+                    return Err(fail(crate::tr!("HTTPS 数据源或宿主打开链接需要有效的域名白名单和地址", "HTTPS sources and opening links need a valid domain allowlist and address")));
                 }
             } else if https {
-                return Err(fail("HTTPS 数据源需要声明 network"));
+                return Err(fail(crate::tr!("HTTPS 数据源需要声明 network", "HTTPS sources must declare network")));
             }
             if let Some(attribution) = &m.attribution {
                 if !https || m.https_post() || !m.network.as_ref().is_some_and(|network| attribution.valid(network)) {
-                    return Err(fail("数据来源标注须使用已声明的 HTTPS 域名和有效名称"));
+                    return Err(fail(crate::tr!("数据来源标注须使用已声明的 HTTPS 域名和有效名称", "Source credits must use a declared HTTPS domain and a valid name")));
                 }
             }
         }
@@ -900,10 +898,10 @@ impl Manifest {
                 || !m.permissions.is_empty()
                 || !m.settings.is_empty()
             {
-                return Err(fail("请核对无线设备兼容包的清单"));
+                return Err(fail(crate::tr!("请核对无线设备兼容包的清单", "Check the wireless device pack's manifest")));
             }
         } else if m.id == WIRELESS_PLUGIN_ID || m.capabilities.iter().any(|c| c == "wireless.receivers") {
-            return Err(fail("此插件 ID 专用于无线设备兼容包"));
+            return Err(fail(crate::tr!("此插件 ID 专用于无线设备兼容包", "This plugin ID is reserved for the wireless device pack")));
         } else if let Some(kind) = m.appearance_kind() {
             if m.capabilities.as_slice() != [kind.capability()]
                 || m.entry != kind.entry()
@@ -912,19 +910,19 @@ impl Manifest {
                 || !m.settings.is_empty()
                 || m.material.is_some()
             {
-                return Err(fail("外观资源包只接受一项资源能力和无权限的指定入口"));
+                return Err(fail(crate::tr!("外观资源包只接受一项资源能力和无权限的指定入口", "An appearance pack takes one resource capability and its own entry file, with no permissions")));
             }
         } else if m.is_mail_view() {
             if m.entry != "mail-view.json" || m.refresh_seconds != default_refresh()
                 || !m.permissions.is_empty() || m.material.is_some()
             {
-                return Err(fail("邮箱视图只支持无权限的 mail-view.json 资源入口"));
+                return Err(fail(crate::tr!("邮箱视图只支持无权限的 mail-view.json 资源入口", "A mail view only supports the mail-view.json entry, with no permissions")));
             }
         } else if m.is_music_bar() {
             if m.entry != "music-bar.json" || m.refresh_seconds != default_refresh()
                 || !m.permissions.is_empty() || m.material.is_some()
             {
-                return Err(fail("音乐歌词条插件只支持无权限的 music-bar.json 资源入口"));
+                return Err(fail(crate::tr!("音乐歌词条插件只支持无权限的 music-bar.json 资源入口", "A music lyrics bar plugin only supports the music-bar.json entry, with no permissions")));
             }
         } else if m.runtime == "assets" {
             if !m.is_page_shortcuts()
@@ -934,7 +932,7 @@ impl Manifest {
                 || !m.settings.is_empty()
                 || m.material.is_some()
             {
-                return Err(fail("快捷切换插件仅接受页面管理归属、单一导航能力和无权限的资源入口"));
+                return Err(fail(crate::tr!("快捷切换插件仅接受页面管理归属、单一导航能力和无权限的资源入口", "A page shortcut plugin must belong to Pages, with a single navigation capability and an entry with no permissions")));
             }
         } else if material {
             if m.permissions.len() != 1
@@ -951,31 +949,31 @@ impl Manifest {
                 })
             {
                 return Err(fail(
-                    "请核对材质归属、屏幕底片权限、能力、弹簧参数和投影强度",
+                    crate::tr!("请核对材质归属、屏幕底片权限、能力、弹簧参数和投影强度", "Check the material's owner, screen backdrop permission, capabilities, spring settings and shadow strength"),
                 ));
             }
         } else if m.material.is_some()
             || (!m.permissions.is_empty() && m.source_kind().is_none())
         {
-            return Err(fail("脚本插件的数据源权限或材质参数无效"));
+            return Err(fail(crate::tr!("脚本插件的数据源权限或材质参数无效", "The script plugin's data source permission or material settings are invalid")));
         }
         #[cfg(windows)]
         if (m.loopback_bearer || !m.write_sources.is_empty())
             && m.permissions.get(SOURCE_WRITE_PERMISSION).and_then(Value::as_str) != Some("loopback")
         {
-            return Err(fail("本机动作目标和凭据需要 source.write 权限"));
+            return Err(fail(crate::tr!("本机动作目标和凭据需要 source.write 权限", "Local action targets and credentials need the source.write permission")));
         }
         #[cfg(windows)]
         if m.loopback_default_url.as_deref().is_some_and(|url|
             m.source_kind() != Some(SourceKind::Loopback) || source_read::grant_url(url).is_err())
         {
-            return Err(fail("loopbackDefaultUrl 需要本机回环读取权限和有效的完整回环地址"));
+            return Err(fail(crate::tr!("loopbackDefaultUrl 需要本机回环读取权限和有效的完整回环地址", "loopbackDefaultUrl needs loopback read permission and a valid full loopback address")));
         }
         if m.settings.len() > 32
             || (!m.settings.is_empty() && !m.capabilities.iter().any(|c| c == "settings"))
             || !valid_fields(&m.settings, material)
         {
-            return Err(fail("设置项名称、类型、默认值或显示格式无效"));
+            return Err(fail(crate::tr!("设置项名称、类型、默认值或显示格式无效", "A setting has an invalid name, type, default or display format")));
         }
         let entry = Path::new(&m.entry);
         let allowed_name = |s: &str| {
@@ -998,10 +996,10 @@ impl Manifest {
                 .components()
                 .all(|c| matches!(c, Component::Normal(_)))
         {
-            return Err(fail("插件入口文件的类型或路径不符合清单要求"));
+            return Err(fail(crate::tr!("插件入口文件的类型或路径不符合清单要求", "The plugin entry file's type or path doesn't match the manifest")));
         }
         if m.cover.as_deref().is_some_and(|cover| cover != COVER_FILE) {
-            return Err(fail("清单 cover 必须是根目录文件 cover.png"));
+            return Err(fail(crate::tr!("清单 cover 必须是根目录文件 cover.png", "The manifest's cover must be cover.png in the root folder")));
         }
         Ok(())
     }
@@ -1010,7 +1008,7 @@ impl Manifest {
 fn validate_code_free_files(
     dir: &Path, manifest: &Path, entry: &Path, material: bool, extra_file: impl Fn(&Path) -> bool,
 ) -> Result<()> {
-    let (package_type, entry_type) = if material { ("材质包", "WGSL") } else { ("外观资源包", "JSON") };
+    let (package_type, entry_type) = if material { (crate::tr!("材质包", "Material pack"), "WGSL") } else { (crate::tr!("外观资源包", "Appearance pack"), "JSON") };
     let mut folders = vec![dir.to_path_buf()];
     while let Some(folder) = folders.pop() {
         for item in fs::read_dir(folder)? {
@@ -1018,7 +1016,7 @@ fn validate_code_free_files(
             let path = item.path();
             let kind = item.file_type()?;
             if kind.is_symlink() || path.canonicalize()? != path {
-                return Err(fail(&format!("{package_type}内不能包含链接或重定向路径")));
+                return Err(fail(&crate::tr!("{package_type}内不能包含链接或重定向路径", "{package_type} can't contain links or redirected paths";)));
             }
             if kind.is_dir() {
                 folders.push(path);
@@ -1046,9 +1044,7 @@ fn validate_code_free_files(
                     && !description
                     && !extra_file(&path))
             {
-                return Err(fail(&format!(
-                    "{package_type}只能包含 plugin.json、一个 {entry_type} 入口、cover.png 和说明文件",
-                )));
+                return Err(fail(&crate::tr!("{package_type}只能包含 plugin.json、一个 {entry_type} 入口、cover.png 和说明文件", "{package_type} can only contain plugin.json, one {entry_type} entry, cover.png and documentation files";)));
             }
         }
     }
@@ -1070,7 +1066,7 @@ impl Package {
     fn wireless_table(&self) -> Result<crate::bt::compat::Package> {
         let table = crate::bt::compat::Package::parse(self.source.as_bytes()).map_err(fail)?;
         if table.version() != self.manifest.version {
-            return Err(fail("无线设备兼容数据与插件清单版本不一致"));
+            return Err(fail(crate::tr!("无线设备兼容数据与插件清单版本不一致", "The wireless device data doesn't match the plugin manifest version")));
         }
         Ok(table)
     }
@@ -1080,12 +1076,12 @@ impl Package {
         let entry = Path::new(&manifest.entry);
         let base = path
             .parent()
-            .ok_or_else(|| fail("缺少包目录"))?
+            .ok_or_else(|| fail(crate::tr!("缺少包目录", "The package folder is missing")))?
             .canonicalize()?;
         let cover = CoverPng::read(&base.join(COVER_FILE))?;
         let resolved = base.join(entry).canonicalize()?;
         if !resolved.starts_with(&base) || !resolved.is_file() {
-            return Err(fail("入口越出插件目录"));
+            return Err(fail(crate::tr!("入口越出插件目录", "The entry file is outside the plugin folder")));
         }
         let source = bounded(&resolved, manifest.source_limit())?;
         let data = package_data::read_data(&manifest.data, |name| package_data::read_file(&base, name))?;
@@ -1093,7 +1089,7 @@ impl Package {
         package.data = data;
         package.settings_info_rows()?;
         package.read_pet_body(|name, limit| {
-            let file = cover::open_plain_file(&base.join(name), "吉祥物图片必须是包根目录的普通文件")?;
+            let file = cover::open_plain_file(&base.join(name), crate::tr!("吉祥物图片必须是包根目录的普通文件", "Mascot images must be regular files in the package root"))?;
             let mut bytes = Vec::new();
             file.take(limit + 1).read_to_end(&mut bytes)?;
             Ok(bytes)
@@ -1102,9 +1098,9 @@ impl Package {
         if manifest.is_material() || manifest.appearance_kind().is_some() {
             if path.file_name().and_then(|name| name.to_str()) != Some("plugin.json") {
                 return Err(fail(if manifest.is_material() {
-                    "材质清单必须命名为 plugin.json"
+                    crate::tr!("材质清单必须命名为 plugin.json", "The material manifest must be named plugin.json")
                 } else {
-                    "外观资源包清单必须命名为 plugin.json"
+                    crate::tr!("外观资源包清单必须命名为 plugin.json", "The appearance pack manifest must be named plugin.json")
                 }));
             }
             validate_code_free_files(&base, &base.join("plugin.json"), &resolved, manifest.is_material(), |path| {
@@ -1124,7 +1120,7 @@ impl Package {
 
     fn from_entry(manifest: Manifest, source: String, cover: CoverPng) -> Result<Self> {
         if source.trim().is_empty() {
-            return Err(fail("插件入口文件为空"));
+            return Err(fail(crate::tr!("插件入口文件为空", "The plugin entry file is empty")));
         }
         let package = Self {
             source,
@@ -1155,19 +1151,19 @@ impl Package {
         if self.manifest.appearance_kind() != Some(appearance_assets::Kind::PetBody)
             && !self.pet_body_images.is_empty()
         {
-            return Err(fail("只有吉祥物角色包可以包含角色图片"));
+            return Err(fail(crate::tr!("只有吉祥物角色包可以包含角色图片", "Only mascot character packs can contain character images")));
         }
         if let Some(kind) = self.manifest.appearance_kind().filter(|_| self.appearance.get().is_none()) {
             let pack = if kind == appearance_assets::Kind::PetBody {
                 let body = pet_body::Body::read(&self.source, |name, limit| {
-                    let text = self.pet_body_images.get(name).ok_or_else(|| fail(&format!("缺少吉祥物图片 {name}")))?;
+                    let text = self.pet_body_images.get(name).ok_or_else(|| fail(&crate::tr!("缺少吉祥物图片 {name}", "Mascot image {name} is missing";)))?;
                     if text.len() as u64 > limit.div_ceil(3) * 4 {
-                        return Err(fail("吉祥物图片合计超过 512 KiB"));
+                        return Err(fail(crate::tr!("吉祥物图片合计超过 512 KiB", "Mascot images total more than 512 KiB")));
                     }
                     Ok(STANDARD.decode(text)?)
                 })?;
                 if body.files().count() != self.pet_body_images.len() {
-                    return Err(fail("吉祥物快照包含未声明的图片"));
+                    return Err(fail(crate::tr!("吉祥物快照包含未声明的图片", "The mascot snapshot contains undeclared images")));
                 }
                 appearance_assets::Pack::PetBody(Arc::new(body))
             } else {
@@ -1216,23 +1212,23 @@ impl Package {
 
     fn mail_view(&self, values: &Values) -> Result<crate::mail_manage_ui::MailView> {
         let layout: MailViewEntry = serde_json::from_str(&self.source)
-            .map_err(|_| fail("无效的邮箱视图入口"))?;
+            .map_err(|_| fail(crate::tr!("无效的邮箱视图入口", "Invalid mail view entry")))?;
         if layout.version != 1 {
-            return Err(fail("不支持的邮箱视图版本"));
+            return Err(fail(crate::tr!("不支持的邮箱视图版本", "Unsupported mail view version")));
         }
         let mut view = crate::mail_manage_ui::MailView { show_unread: layout.show_unread, ..Default::default() };
         for (key, field_type) in [(layout.start_date_setting.as_deref(), "date"), (layout.aliases_setting.as_deref(), "list")] {
             let Some(key) = key else { continue; };
             let Some(field) = self.manifest.settings.iter().find(|field| field.key == key && field.kind == field_type) else {
-                return Err(fail("邮箱视图引用了不存在或类型不符的设置"));
+                return Err(fail(crate::tr!("邮箱视图引用了不存在或类型不符的设置", "The mail view refers to a setting that is missing or has the wrong type")));
             };
             let value = values.get(key).unwrap_or(&field.default);
             if !valid_field(field, value) {
-                return Err(fail("邮箱视图设置值无效"));
+                return Err(fail(crate::tr!("邮箱视图设置值无效", "Invalid mail view setting")));
             }
             if field_type == "date" {
                 if field.default != "0001-01-01" {
-                    return Err(fail("邮箱视图起始日期默认必须为 0001-01-01（不限日期）"));
+                    return Err(fail(crate::tr!("邮箱视图起始日期默认必须为 0001-01-01（不限日期）", "The mail view's default start date must be 0001-01-01 (no limit)")));
                 }
                 view.start_date = chrono::NaiveDate::parse_from_str(value, "%Y-%m-%d").ok()
                     .filter(|date| *date > chrono::NaiveDate::from_ymd_opt(1, 1, 1).unwrap());
@@ -1241,7 +1237,7 @@ impl Package {
                     items.len() == 2 && ["address", "alias"].iter().all(|key| items.iter().any(|f| f.key == *key && f.kind == "text"))
                 });
                 if !valid {
-                    return Err(fail("邮箱别名必须是 address、alias 两个文本字段，且默认空列表"));
+                    return Err(fail(crate::tr!("邮箱别名必须是 address、alias 两个文本字段，且默认空列表", "Mail aliases must have two text fields, address and alias, and default to an empty list")));
                 }
                 let rows = serde_json::from_str::<Vec<Values>>(value)?;
                 for mut row in rows {
@@ -1269,16 +1265,16 @@ impl Package {
             parse_hex_rgb,
         };
         let entry: MusicBarEntry = serde_json::from_str(&self.source)
-            .map_err(|_| fail("无效的音乐歌词条入口"))?;
+            .map_err(|_| fail(crate::tr!("无效的音乐歌词条入口", "Invalid music lyrics bar entry")))?;
         if entry.version != 1 {
-            return Err(fail("不支持的音乐歌词条版本"));
+            return Err(fail(crate::tr!("不支持的音乐歌词条版本", "Unsupported music lyrics bar version")));
         }
         let custom_rgb = match entry.spectrum.custom_color.as_deref() {
-            Some(hex) => Some(parse_hex_rgb(hex).ok_or_else(|| fail("自定义频谱颜色须为 #RRGGBB"))?),
+            Some(hex) => Some(parse_hex_rgb(hex).ok_or_else(|| fail(crate::tr!("自定义频谱颜色须为 #RRGGBB", "A custom spectrum color must be #RRGGBB")))?),
             None => None,
         };
         let mut style = match entry.spectrum.style.as_deref() {
-            Some(s) => SpectrumStyle::parse(s).ok_or_else(|| fail("不支持的频谱样式"))?,
+            Some(s) => SpectrumStyle::parse(s).ok_or_else(|| fail(crate::tr!("不支持的频谱样式", "Unsupported spectrum style")))?,
             None => SpectrumStyle::Bars,
         };
         let parse_color = |raw: &str, rgb: Option<[u8; 3]>| -> Result<SpectrumColor> {
@@ -1288,8 +1284,8 @@ impl Package {
                 "artwork" => Ok(SpectrumColor::Artwork),
                 "custom" => rgb
                     .map(SpectrumColor::Custom)
-                    .ok_or_else(|| fail("使用 custom 颜色时须提供 customColor")),
-                _ => Err(fail("不支持的频谱颜色模式")),
+                    .ok_or_else(|| fail(crate::tr!("使用 custom 颜色时须提供 customColor", "The custom color mode needs customColor"))),
+                _ => Err(fail(crate::tr!("不支持的频谱颜色模式", "Unsupported spectrum color mode"))),
             }
         };
         let mut color = match entry.spectrum.color.as_deref() {
@@ -1298,14 +1294,14 @@ impl Package {
         };
         let mut bars = entry.spectrum.bars.unwrap_or(5);
         if !(5..=9).contains(&bars) {
-            return Err(fail("频谱密度须在 5 至 9 之间"));
+            return Err(fail(crate::tr!("频谱密度须在 5 至 9 之间", "Spectrum density must be between 5 and 9")));
         }
         let mut controls = match entry.controls.mode.as_deref() {
-            Some(m) => QuickControls::parse(m).ok_or_else(|| fail("不支持的快捷控制模式"))?,
+            Some(m) => QuickControls::parse(m).ok_or_else(|| fail(crate::tr!("不支持的快捷控制模式", "Unsupported quick control mode")))?,
             None => QuickControls::PrevPlayNext,
         };
         let mut visibility = match entry.controls.visibility.as_deref() {
-            Some(v) => ControlsVisibility::parse(v).ok_or_else(|| fail("不支持的控制栏显示时机"))?,
+            Some(v) => ControlsVisibility::parse(v).ok_or_else(|| fail(crate::tr!("不支持的控制栏显示时机", "Unsupported control bar visibility option")))?,
             None => ControlsVisibility::Always,
         };
 
@@ -1313,27 +1309,27 @@ impl Package {
         let mut bind = |slot: Option<&str>, expected_kind: &str| -> Result<Option<(&Field, String)>> {
             let Some(key) = slot else { return Ok(None); };
             if !used_keys.insert(key.to_owned()) {
-                return Err(fail("音乐歌词条不能重复绑定同一个设置键"));
+                return Err(fail(crate::tr!("音乐歌词条不能重复绑定同一个设置键", "The music lyrics bar can't use the same setting key twice")));
             }
             let Some(field) = self.manifest.settings.iter().find(|f| f.key == key && f.kind == expected_kind) else {
-                return Err(fail("音乐歌词条引用了不存在或类型不符的设置"));
+                return Err(fail(crate::tr!("音乐歌词条引用了不存在或类型不符的设置", "The music lyrics bar refers to a setting that is missing or has the wrong type")));
             };
             let value = values.get(key).unwrap_or(&field.default);
             if !valid_field(field, value) {
-                return Err(fail("音乐歌词条设置值无效"));
+                return Err(fail(crate::tr!("音乐歌词条设置值无效", "Invalid music lyrics bar setting")));
             }
             Ok(Some((field, value.clone())))
         };
 
         if let Some((field, value)) = bind(entry.spectrum_style_setting.as_deref(), "choice")? {
             if !field.choices.as_ref().is_some_and(|list| list.iter().all(|c| SpectrumStyle::parse(&c.value).is_some())) {
-                return Err(fail("频谱样式设置包含无效选项"));
+                return Err(fail(crate::tr!("频谱样式设置包含无效选项", "The spectrum style setting has an invalid option")));
             }
-            style = SpectrumStyle::parse(&value).ok_or_else(|| fail("频谱样式设置值无效"))?;
+            style = SpectrumStyle::parse(&value).ok_or_else(|| fail(crate::tr!("频谱样式设置值无效", "Invalid spectrum style value")))?;
         }
         if let Some((field, value)) = bind(entry.spectrum_color_setting.as_deref(), "choice")? {
             if !field.choices.as_ref().is_some_and(|list| list.iter().all(|c| parse_color(&c.value, custom_rgb).is_ok())) {
-                return Err(fail("频谱颜色设置包含无效选项或缺少 customColor"));
+                return Err(fail(crate::tr!("频谱颜色设置包含无效选项或缺少 customColor", "The spectrum color setting has an invalid option or is missing customColor")));
             }
             color = parse_color(&value, custom_rgb)?;
         }
@@ -1341,22 +1337,22 @@ impl Package {
             let min = field.min.unwrap_or(0.0);
             let max = field.max.unwrap_or(0.0);
             if min < 5.0 || max > 9.0 {
-                return Err(fail("频谱密度设置范围须在 5 至 9 之间"));
+                return Err(fail(crate::tr!("频谱密度设置范围须在 5 至 9 之间", "The spectrum density range must stay between 5 and 9")));
             }
-            let parsed = value.trim().parse::<f32>().map_err(|_| fail("频谱密度设置值无效"))?;
+            let parsed = value.trim().parse::<f32>().map_err(|_| fail(crate::tr!("频谱密度设置值无效", "Invalid spectrum density value")))?;
             bars = parsed.round().clamp(5.0, 9.0) as u8;
         }
         if let Some((field, value)) = bind(entry.quick_controls_setting.as_deref(), "choice")? {
             if !field.choices.as_ref().is_some_and(|list| list.iter().all(|c| QuickControls::parse(&c.value).is_some())) {
-                return Err(fail("快捷控制设置包含无效选项"));
+                return Err(fail(crate::tr!("快捷控制设置包含无效选项", "The quick control setting has an invalid option")));
             }
-            controls = QuickControls::parse(&value).ok_or_else(|| fail("快捷控制设置值无效"))?;
+            controls = QuickControls::parse(&value).ok_or_else(|| fail(crate::tr!("快捷控制设置值无效", "Invalid quick control value")))?;
         }
         if let Some((field, value)) = bind(entry.controls_visibility_setting.as_deref(), "choice")? {
             if !field.choices.as_ref().is_some_and(|list| list.iter().all(|c| ControlsVisibility::parse(&c.value).is_some())) {
-                return Err(fail("控制栏显示时机设置包含无效选项"));
+                return Err(fail(crate::tr!("控制栏显示时机设置包含无效选项", "The control bar visibility setting has an invalid option")));
             }
-            visibility = ControlsVisibility::parse(&value).ok_or_else(|| fail("控制栏显示时机设置值无效"))?;
+            visibility = ControlsVisibility::parse(&value).ok_or_else(|| fail(crate::tr!("控制栏显示时机设置值无效", "Invalid control bar visibility value")))?;
         }
 
         Ok(MusicBarConfig { style, color, bars, controls, visibility })
@@ -1373,20 +1369,20 @@ impl Package {
         }
 
         let ShortcutEntry { colors } = serde_json::from_str(&self.source)
-            .map_err(|_| fail("快捷切换入口应包含 colors 对象"))?;
+            .map_err(|_| fail(crate::tr!("快捷切换入口应包含 colors 对象", "The page shortcut entry needs a colors object")))?;
         if colors.is_empty() {
-            return Err(fail("请为至少一个功能页提供选中颜色"));
+            return Err(fail(crate::tr!("请为至少一个功能页提供选中颜色", "Provide a selected color for at least one page")));
         }
         let palette = colors
             .into_iter()
             .map(|(page, color)| {
                 if !crate::app::PAGE_SHORTCUT_KEYS.contains(&page.as_str()) {
-                    return Err(fail(&format!("未识别的快捷切换页面：{page}")));
+                    return Err(fail(&crate::tr!("未识别的快捷切换页面：{page}", "Unknown shortcut page: {page}";)));
                 }
                 let hex = color
                     .strip_prefix('#')
                     .filter(|hex| hex.len() == 6 && hex.bytes().all(|byte| byte.is_ascii_hexdigit()))
-                    .ok_or_else(|| fail(&format!("{page} 的选中颜色须为 #RRGGBB")))?;
+                    .ok_or_else(|| fail(&crate::tr!("{page} 的选中颜色须为 #RRGGBB", "The selected color for {page} must be #RRGGBB";)))?;
                 let [_, red, green, blue] = u32::from_str_radix(hex, 16)?.to_be_bytes();
                 Ok((page, [red, green, blue]))
             })
@@ -1503,7 +1499,7 @@ impl Package {
         let can_remove_local_apps = can_request_host_launch || matches!(&call, Call::Refresh);
         let now = match mock.and_then(|mock| mock.now) {
             Some(millis) => chrono::DateTime::from_timestamp_millis(millis)
-                .ok_or_else(|| fail("模拟输入 now 超出 Unix 毫秒时间戳的范围"))?,
+                .ok_or_else(|| fail(crate::tr!("模拟输入 now 超出 Unix 毫秒时间戳的范围", "The mock input now is outside the Unix millisecond range")))?,
             None => chrono::Utc::now(),
         };
         script_settings::time_input(
@@ -1557,26 +1553,26 @@ impl Package {
         if output.goto.as_deref().is_some_and(|page| {
             !keyboard_event || !self.manifest.has_capability("navigation.goto") || !plugin_keyboard::valid_page(page)
         }) {
-            return Err(fail("goto 需要键盘事件，目标须是内置页面键或 plugin: 加插件 ID"));
+            return Err(fail(crate::tr!("goto 需要键盘事件，目标须是内置页面键或 plugin: 加插件 ID", "goto needs a keyboard event, and its target must be a built-in page key or plugin: followed by a plugin ID")));
         }
         #[cfg(windows)]
         if output.open_codex_task.as_ref().is_some_and(|task| {
             !can_request_host_launch || codex.is_none() || !self.manifest.has_capability("codex.tasks")
                 || !crate::plugin_status::valid_text(&task.id, 128)
         }) {
-            return Err(fail("打开 Codex 会话需要用户点击已授权的 Codex 任务动作"));
+            return Err(fail(crate::tr!("打开 Codex 会话需要用户点击已授权的 Codex 任务动作", "Opening a Codex session needs the user to click an approved Codex task action")));
         }
         #[cfg(windows)]
         if output.request.as_ref().is_some_and(|request| {
             !can_request_host_launch || !request.valid(&self.manifest.write_sources)
         }) {
-            return Err(fail("本机 POST 需要用户点击及匹配的授权动作"));
+            return Err(fail(crate::tr!("本机 POST 需要用户点击及匹配的授权动作", "A local POST needs a user click and a matching approved action")));
         }
         #[cfg(windows)]
         if output.https_post.as_ref().is_some_and(|body| {
             !can_request_host_launch || !self.manifest.https_post() || !source_write::valid_body(body)
         }) {
-            return Err(fail("HTTPS 提交需要用户点击、对应清单权限和有效的 JSON 对象"));
+            return Err(fail(crate::tr!("HTTPS 提交需要用户点击、对应清单权限和有效的 JSON 对象", "An HTTPS submission needs a user click, the matching manifest permission and a valid JSON object")));
         }
         #[cfg(windows)]
         if output.launch_app.as_ref().is_some_and(|id| {
@@ -1584,7 +1580,7 @@ impl Package {
                 || output.request.is_some() || output.https_post.is_some()
                 || !launch_apps.is_some_and(|apps| apps.contains_key(id))
         }) {
-            return Err(fail("启动本机应用需要用户点击及已授权的应用 ID"));
+            return Err(fail(crate::tr!("启动本机应用需要用户点击及已授权的应用 ID", "Launching a local app needs a user click and an approved app ID")));
         }
         #[cfg(windows)]
         if !output.remove_local_apps.is_empty() && (!can_remove_local_apps
@@ -1593,40 +1589,40 @@ impl Package {
             || output.launch_app.is_some() || output.open_codex_task.is_some()
             || output.request.is_some() || output.https_post.is_some())
         {
-            return Err(fail("只能移除当前插件已授权的本机应用，且不能同时执行启动或提交"));
+            return Err(fail(crate::tr!("只能移除当前插件已授权的本机应用，且不能同时执行启动或提交", "Only apps approved for this plugin can be removed, and not while launching or submitting")));
         }
         let surfaces = self.manifest.surfaces();
         let has = |surface| surfaces.contains(&surface);
         if self.manifest.legacy_calendar_card() {
             if !output.marker.is_empty() {
-                return Err(fail("日程归属的插件请继续用 card 返回日历标注"));
+                return Err(fail(crate::tr!("日程归属的插件请继续用 card 返回日历标注", "Calendar plugins should keep returning calendar notes through card")));
             }
             output.marker = std::mem::take(&mut output.card);
             if surfaces.len() == 1 && output.marker.trim().is_empty() {
-                return Err(fail("卡片文字需要 1 至 160 字"));
+                return Err(fail(crate::tr!("卡片文字需要 1 至 160 字", "Card text must be 1 to 160 characters")));
             }
         }
         if let Some(status) = &output.status {
             if !has(Surface::StatusPage) {
-                return Err(fail("此插件未声明状态页能力"));
+                return Err(fail(crate::tr!("此插件未声明状态页能力", "This plugin doesn't declare a status page")));
             }
             if !self.manifest.has_capability("action") && status.has_interactions() {
-                return Err(fail("此插件未声明状态页交互能力"));
+                return Err(fail(crate::tr!("此插件未声明状态页交互能力", "This plugin doesn't declare status page actions")));
             }
             status.validate()?;
             self.manifest.check_action_links(status)?;
         }
         if let Some(canvas) = output.canvas.take() {
-            let invalid = |reason: &str| fail(&format!("插件画面有误：{reason}"));
+            let invalid = |reason: &str| fail(&crate::tr!("插件画面有误：{reason}", "Plugin display error: {reason}";));
             if !self.manifest.has_capability("status.canvas") {
-                return Err(invalid("插件未声明 status.canvas"));
+                return Err(invalid(crate::tr!("插件未声明 status.canvas", "The plugin doesn't declare status.canvas")));
             }
             if self.manifest.status_layout.as_ref().is_some_and(|layout| {
                 !layout.components.iter().any(|component| {
                     matches!(component, crate::plugin_status::StatusComponent::Canvas {})
                 })
             }) {
-                return Err(invalid("有自定义布局时，需要在 statusLayout 中加入 canvas 组件"));
+                return Err(invalid(crate::tr!("有自定义布局时，需要在 statusLayout 中加入 canvas 组件", "A custom layout needs a canvas component in statusLayout")));
             }
             let canvas = Canvas::parse(canvas).map_err(|error| invalid(&error))?;
             canvas.validate_images(|name| self.canvas_images.contains_key(name)
@@ -1644,26 +1640,26 @@ impl Package {
         }
         if let Some(quota) = &output.quota {
             if !has(Surface::Quota) {
-                return Err(fail("此插件未声明额度来源能力"));
+                return Err(fail(crate::tr!("此插件未声明额度来源能力", "This plugin doesn't declare a quota source")));
             }
             if !quota.valid() {
-                return Err(fail("额度来源需要返回格式有效的 quota 或 null"));
+                return Err(fail(crate::tr!("额度来源需要返回格式有效的 quota 或 null", "A quota source must return a valid quota or null")));
             }
         }
         if let Some(devices) = &output.wireless {
             if !has(Surface::WirelessDevices) {
-                return Err(fail("此插件未声明 wireless.devices 能力"));
+                return Err(fail(crate::tr!("此插件未声明 wireless.devices 能力", "This plugin doesn't declare wireless.devices")));
             }
             wireless_output::validate(devices, now).map_err(fail)?;
         }
         if let Some(notice) = &mut output.notice {
             if !self.manifest.has_capability("notice") {
-                return Err(fail("插件提醒需要声明 notice 能力"));
+                return Err(fail(crate::tr!("插件提醒需要声明 notice 能力", "Plugin notifications need the notice capability")));
             }
             notice.validate(logs)?;
         }
         if output.pinned.as_ref().is_some_and(|pinned| !has(Surface::IslandPinned) || !pinned.valid()) {
-            return Err(fail("常驻位需要声明 island.pinned 并返回符合格式的 pinned"));
+            return Err(fail(crate::tr!("常驻位需要声明 island.pinned 并返回符合格式的 pinned", "Pinned content needs island.pinned and a valid pinned value")));
         }
         if let Some(pinned) = &output.pinned {
             pinned.validate_canvas(self)?;
@@ -1679,20 +1675,20 @@ impl Package {
             // 只有卡片一种输出时必须有字；同时有其他输出时，空字表示这次不显示卡片。
             let blank = output.card.trim().is_empty();
             if output.card.chars().count() > 160 || (blank && surfaces.len() == 1) {
-                return Err(fail("卡片文字需要 1 至 160 字"));
+                return Err(fail(crate::tr!("卡片文字需要 1 至 160 字", "Card text must be 1 to 160 characters")));
             }
         } else if !output.card.is_empty() {
-            return Err(fail("此插件未声明卡片能力"));
+            return Err(fail(crate::tr!("此插件未声明卡片能力", "This plugin doesn't declare a card")));
         }
         if has(Surface::CalendarMarker) {
             if output.marker.chars().count() > 160 {
-                return Err(fail("日历标注最多 160 字"));
+                return Err(fail(crate::tr!("日历标注最多 160 字", "Calendar notes are limited to 160 characters")));
             }
         } else if !output.marker.is_empty() {
-            return Err(fail("此插件未声明日历标注能力"));
+            return Err(fail(crate::tr!("此插件未声明日历标注能力", "This plugin doesn't declare calendar notes")));
         }
         if !output.storage.is_null() && !self.manifest.capabilities.iter().any(|s| s == "storage") {
-            return Err(fail("未声明私有存储"));
+            return Err(fail(crate::tr!("未声明私有存储", "Private storage isn't declared")));
         }
         Ok((output, raw))
     }
@@ -2025,13 +2021,13 @@ impl LocalPlugins {
             && self.records.iter().any(|(other, record)| other != id && record.enabled
                 && record.package.as_ref().is_some_and(|p| p.manifest.is_mail_view()))
         {
-            return Err(fail("只能启用一个邮箱视图，请先停用当前使用的插件"));
+            return Err(fail(crate::tr!("只能启用一个邮箱视图，请先停用当前使用的插件", "Only one mail view can be on. Turn off the current one first")));
         }
         if r.enabled && r.package.as_ref().is_some_and(|p| p.manifest.is_music_bar())
             && self.records.iter().any(|(other, record)| other != id && record.enabled
                 && record.package.as_ref().is_some_and(|p| p.manifest.is_music_bar()))
         {
-            return Err(fail("只能启用一个音乐歌词条插件，请先停用当前使用的插件"));
+            return Err(fail(crate::tr!("只能启用一个音乐歌词条插件，请先停用当前使用的插件", "Only one music lyrics bar plugin can be on. Turn off the current one first")));
         }
         let shortcuts_changed = r.is_page_shortcuts()
             || self.records.get(id).is_some_and(Record::is_page_shortcuts);
@@ -2039,7 +2035,7 @@ impl LocalPlugins {
             && r.is_page_shortcuts()
             && self.active_page_shortcuts.as_deref().is_some_and(|active| active != id)
         {
-            return Err(fail("只能启用一个快捷切换插件，请先停用当前使用的插件"));
+            return Err(fail(crate::tr!("只能启用一个快捷切换插件，请先停用当前使用的插件", "Only one page shortcut plugin can be on. Turn off the current one first")));
         }
         let new_component = r.package.as_ref().is_some_and(|pkg| pkg.manifest.is_pinned_component())
             && !self.is_pinned_component(id);
@@ -2172,14 +2168,14 @@ impl LocalPlugins {
             let mut record = self.installed(id)?;
             #[cfg(windows)]
             if record.market_revoked {
-                return Err(fail("当前插件版本已撤回，请更新后启用"));
+                return Err(fail(crate::tr!("当前插件版本已撤回，请更新后启用", "This plugin version was withdrawn. Update it before turning it on")));
             }
             if record.material_package().is_none() {
-                return Err(fail("所选插件不提供 GPU 材质"));
+                return Err(fail(crate::tr!("所选插件不提供 GPU 材质", "The selected plugin doesn't provide a GPU material")));
             }
             if !record.material_granted {
                 if !grant {
-                    return Err(fail("请先确认读取岛体背后屏幕画面的权限"));
+                    return Err(fail(crate::tr!("请先确认读取岛体背后屏幕画面的权限", "First allow reading the screen behind the island")));
                 }
                 record.material_granted = true;
                 self.put(id, record)?;
@@ -2229,10 +2225,10 @@ impl LocalPlugins {
                     .iter()
                     .find(|field| field.key == key)
             })
-            .ok_or_else(|| fail("找不到该材质参数"))?;
+            .ok_or_else(|| fail(crate::tr!("找不到该材质参数", "That material setting wasn't found")))?;
         let value = value.to_string();
         if !valid_field(field, &value) {
-            return Err(fail("材质参数超出有效范围"));
+            return Err(fail(crate::tr!("材质参数超出有效范围", "The material setting is out of range")));
         }
         if record.values.get(key) != Some(&value) {
             record.values.insert(key.to_owned(), value);
@@ -2268,10 +2264,10 @@ impl LocalPlugins {
         }
         let pkg = Package::read(&path)?;
         if pkg.manifest.is_wireless() {
-            return Err(fail("请从插件集市安装无线设备兼容包"));
+            return Err(fail(crate::tr!("请从插件集市安装无线设备兼容包", "Install the wireless device pack from the plugin market")));
         }
         if !cfg!(all(windows, feature = "sdk-material")) && pkg.manifest.is_material() {
-            return Err(fail("当前版本未启用 Windows GPU 材质支持"));
+            return Err(fail(crate::tr!("当前版本未启用 Windows GPU 材质支持", "This version doesn't include Windows GPU material support")));
         }
         let id = pkg.manifest.id.clone();
         let mut record = Record {
@@ -2304,16 +2300,16 @@ impl LocalPlugins {
         };
         if let Some(old) = self.records.get(&id) {
             if old.package.is_some() {
-                return Err(fail("此插件 ID 已安装"));
+                return Err(fail(crate::tr!("此插件 ID 已安装", "This plugin ID is already installed")));
             }
             if old.origin != path || old.from_market {
-                return Err(fail("保留数据属于原本地清单，请从原位置重装"));
+                return Err(fail(crate::tr!("保留数据属于原本地清单，请从原位置重装", "The kept data belongs to the original local manifest. Reinstall from the original location")));
             }
             record.storage = old.storage.clone();
             record.notice_history = old.notice_history.clone();
             record.values = old.values.clone();
         } else if self.unreadable_record(&id) {
-            return Err(fail("已有无法读取的插件记录"));
+            return Err(fail(crate::tr!("已有无法读取的插件记录", "There is an unreadable record for this plugin")));
         }
         record.values = pkg.settings_values(&record.values);
         record.package = Some(pkg);
@@ -2326,13 +2322,13 @@ impl LocalPlugins {
             .get(id)
             .filter(|r| r.package.is_some())
             .cloned()
-            .ok_or_else(|| fail("插件未安装"))
+            .ok_or_else(|| fail(crate::tr!("插件未安装", "The plugin isn't installed")))
     }
     pub(crate) fn enable(&mut self, id: &str, on: bool) -> Result<()> {
         let mut r = self.installed(id)?;
         #[cfg(windows)]
         if on && r.market_revoked {
-            return Err(fail("当前插件版本已撤回，请更新后启用"));
+            return Err(fail(crate::tr!("当前插件版本已撤回，请更新后启用", "This plugin version was withdrawn. Update it before turning it on")));
         }
         if r.package.as_ref().unwrap().manifest.is_material() {
             #[cfg(feature = "sdk-material")]
@@ -2342,7 +2338,7 @@ impl LocalPlugins {
                 return Ok(());
             }
             #[cfg(not(feature = "sdk-material"))]
-            return Err(fail("当前版本未启用 GPU 材质支持"));
+            return Err(fail(crate::tr!("当前版本未启用 GPU 材质支持", "This version doesn't include GPU material support")));
         }
         r.enabled = on;
         self.put(id, r)?;
@@ -2358,7 +2354,7 @@ impl LocalPlugins {
         let mut record = self.installed(id)?;
         let manifest = &record.package.as_ref().unwrap().manifest;
         if manifest.owner != "status" || !manifest.is_status_page() {
-            return Err(fail("此插件没有独立状态页"));
+            return Err(fail(crate::tr!("此插件没有独立状态页", "This plugin has no status page of its own")));
         }
         let disabled = !on;
         let settings_hidden = disabled && hide_settings;
@@ -2397,16 +2393,16 @@ impl LocalPlugins {
             let mut values = v;
             if let Some(seconds) = values.remove(source_https::REFRESH_FIELD) {
                 let min = r.network().and_then(|network| network.min_refresh_seconds)
-                    .ok_or_else(|| fail("此插件未开放刷新间隔设置"))?;
+                    .ok_or_else(|| fail(crate::tr!("此插件未开放刷新间隔设置", "This plugin doesn't let you change the refresh interval")))?;
                 let seconds = seconds.parse::<u32>().ok()
                     .filter(|value| (min..=source_https::MAX_REFRESH_SECONDS).contains(value))
-                    .ok_or_else(|| fail("刷新间隔超出允许范围"))?;
+                    .ok_or_else(|| fail(crate::tr!("刷新间隔超出允许范围", "The refresh interval is out of range")))?;
                 r.source_refresh_seconds = Some(seconds);
             }
             values
         };
         if let Some((field, reason)) = script_settings::invalid_setting(&r.package.as_ref().unwrap().manifest.settings, &v) {
-            return Err(fail(&format!("「{}」{reason}", field.label)));
+            return Err(fail(&crate::tr!("「{}」{reason}", "“{}”: {reason}"; field.label)));
         }
         #[cfg(windows)]
         let keep_sources = matches!(r.source_grant(), Some(SourceGrant::HttpsSources { .. }))
@@ -2463,7 +2459,7 @@ impl LocalPlugins {
     pub(crate) fn set_codex_tasks_grant(&mut self, id: &str, granted: bool) -> Result<()> {
         let mut record = self.installed(id)?;
         if !record.package.as_ref().unwrap().manifest.has_capability("codex.tasks") {
-            return Err(fail("此插件未声明 Codex 任务能力"));
+            return Err(fail(crate::tr!("此插件未声明 Codex 任务能力", "This plugin doesn't declare Codex tasks")));
         }
         if record.codex_tasks_granted != granted {
             record.codex_tasks_granted = granted;
@@ -2477,7 +2473,7 @@ impl LocalPlugins {
     fn set_selection_shortcut(&mut self, id: &str, shortcut: Option<plugin_selection::Shortcut>) -> Result<()> {
         let mut record = self.installed(id)?;
         if !record.package.as_ref().unwrap().manifest.has_capability("selection.read") {
-            return Err(fail("此插件未声明划词读取能力"));
+            return Err(fail(crate::tr!("此插件未声明划词读取能力", "This plugin doesn't declare reading selected text")));
         }
         if shortcut.is_some() && self.records.iter().any(|(owner, other)| {
             owner != id && other.selection_shortcut.is_some()
@@ -2594,7 +2590,7 @@ impl LocalPlugins {
     /// 移除重启检查没通过的安装记录。插件已经停止运行，这里只删掉留下的记录文件。
     fn remove_invalid(&mut self, id: &str) -> Result<()> {
         if !self.invalid.contains(id) {
-            return Err(fail("没有需要移除的记录"));
+            return Err(fail(crate::tr!("没有需要移除的记录", "There is no record to remove")));
         }
         match fs::remove_file(self.path(id)) {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error.into()),
@@ -2725,7 +2721,7 @@ impl LocalPlugins {
             .filter_map(|(id, job)| match job.result.try_recv() {
                 Ok(result) => Some((id.clone(), result)),
                 Err(std::sync::mpsc::TryRecvError::Empty) => None,
-                Err(std::sync::mpsc::TryRecvError::Disconnected) => Some((id.clone(), Err("插件线程退出".into()))),
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => Some((id.clone(), Err(crate::tr!("插件线程退出", "The plugin stopped unexpectedly").into()))),
             })
             .collect();
         for (id, result) in finished {
@@ -2760,7 +2756,7 @@ impl LocalPlugins {
             if let Ok(Rendered::Output(output, _)) = &result {
                 if let Some(app) = &output.launch_app {
                     let opened = if visible(&id) { self.launch_granted_app(&id, app) }
-                        else { Err(fail("请在插件可见时启动已授权的应用")) };
+                        else { Err(fail(crate::tr!("请在插件可见时启动已授权的应用", "Launch approved apps while the plugin is visible"))) };
                     if let Err(error) = opened {
                         self.interactions.finish_pinned_action(&id, false);
                         self.errors.insert(id, error.to_string());
@@ -2771,7 +2767,7 @@ impl LocalPlugins {
                     let opened = if self.codex_tasks_granted(&id) {
                         self.codex_snapshot.open_task(&task.id)
                     } else {
-                        Err("请先授权 Codex 任务")
+                        Err(crate::tr!("请先授权 Codex 任务", "Allow Codex tasks first"))
                     };
                     if let Err(error) = opened {
                         self.interactions.finish_pinned_action(&id, false);
@@ -2898,7 +2894,7 @@ impl LocalPlugins {
                     self.pinned.set_output(&id, None);
                     self.status.insert(id, Err(StatusHealth::Offline));
                 }
-                Err(e) if e == devtools::SCRIPT_TIMEOUT && !is_action => {
+                Err(e) if e == devtools::script_timeout() && !is_action => {
                     if !job.reading_source && !self.errors.get(&id).is_some_and(|error| error == &e) {
                         // 调度超时后用原输入补算一次，已有画面与常驻继续显示。
                         self.next.remove(&id);
@@ -3065,12 +3061,12 @@ impl LocalPlugins {
                     (None, None) => SourceInput::Unconfigured,
                 };
                 if worker_cancelled.load(Ordering::Acquire) {
-                    return Err("读取已取消".into());
+                    return Err(crate::tr!("读取已取消", "Reading was canceled").into());
                 }
                 #[cfg(windows)]
                 if matches!(&call, Call::Selection { started, .. } if started.elapsed() >= plugin_selection::MAX_AGE) {
                     worker_cancelled.store(true, Ordering::Release);
-                    return Err("划词事件已过期".into());
+                    return Err(crate::tr!("划词事件已过期", "The text selection has expired").into());
                 }
                 let package = r.package.as_ref().unwrap();
                 if matches!(&call, Call::Refresh)
@@ -3096,12 +3092,12 @@ impl LocalPlugins {
                     quota_accounts.clone(), Some(&r.launch_apps), &mut logs,
                 );
                 if worker_cancelled.load(Ordering::Acquire) {
-                    return Err("读取已取消".into());
+                    return Err(crate::tr!("读取已取消", "Reading was canceled").into());
                 }
                 if !r.from_market {
                     if let Err(error) = &output {
                         let detail = error.to_string();
-                        if detail.starts_with("插件画面有误") {
+                        if detail.starts_with(crate::tr!("插件画面有误", "Plugin display error")) {
                             logs.push(detail);
                         }
                     }
@@ -3110,14 +3106,14 @@ impl LocalPlugins {
                 let (output, _) = output.map_err(|error| error.to_string())?;
                 #[cfg(windows)]
                 let output = if output.request.is_some() || output.https_post.is_some() {
-                    let id = write_action_id.ok_or("网络提交需要用户点击")?;
+                    let id = write_action_id.ok_or(crate::tr!("网络提交需要用户点击", "A network submission needs a user click"))?;
                     let response = match (r.source_grant(), &output.request, &output.https_post) {
                         (Some(SourceGrant::LoopbackActions { url, sources, bearer }), Some(request), None) if source.ready() =>
                             loopback_secret(&plugin_id, *bearer).and_then(|token|
                                 source_write::execute(&plugin_id, url, sources, token.as_deref(), request, &worker_cancelled)),
                         (Some(grant @ SourceGrant::HttpsPost { .. }), None, Some(body)) =>
                             r.network().unwrap().post(&plugin_id, grant, body, &worker_cancelled),
-                        _ => return Err("请先授权网络提交并连接数据源".into()),
+                        _ => return Err(crate::tr!("请先授权网络提交并连接数据源", "Allow network submission and connect the data source first").into()),
                     };
                     let call = Call::WriteResult { id, result: response.unwrap_or_else(|err| json!({"error":err.to_string()})) };
                     let result = package.render_input_with_context(
@@ -3178,10 +3174,10 @@ impl LocalPlugins {
                     }
                     let message = if is_action {
                         self.interactions.finish_pinned_action(&id, false);
-                        "暂时无法启动插件操作，请稍后重试"
+                        crate::tr!("暂时无法启动插件操作，请稍后重试", "Couldn't start the plugin action. Try again later")
                     } else {
                         self.status.remove(&id);
-                        "暂时无法启动插件刷新，请稍后重试"
+                        crate::tr!("暂时无法启动插件刷新，请稍后重试", "Couldn't refresh the plugin. Try again later")
                     };
                     self.errors.insert(id, message.into());
                 }
@@ -3324,10 +3320,10 @@ impl LocalPlugins {
             None if package.manifest.requires_ready_source() && record.source_grant().is_none() => {
                 (None, StatusHealth::Unconfigured)
             }
-            None if self.errors.get(id).is_some_and(|error| error.starts_with("插件画面有误")) => {
+            None if self.errors.get(id).is_some_and(|error| error.starts_with(crate::tr!("插件画面有误", "Plugin display error"))) => {
                 (None, StatusHealth::CanvasInvalid)
             }
-            None if self.errors.get(id).is_some_and(|error| error != devtools::SCRIPT_TIMEOUT) => {
+            None if self.errors.get(id).is_some_and(|error| error != devtools::script_timeout()) => {
                 (None, StatusHealth::Invalid)
             }
             None => (None, StatusHealth::Waiting),

@@ -233,7 +233,8 @@ impl App {
             if value as f32 > first && (value as f32) < last { c.seg((x, lane.top() + 5.0), (x, lane.bottom() - 5.0), 0.7, Color32::from_white_alpha(16)); }
             let align = if value as f32 == first { H::Left } else if value as f32 == last { H::Right } else { H::Center };
             // 当前时间的标签优先，挨着的整点让开。
-            if (x - at_now).abs() > 26.0 { self.text(c, x, area.bottom() - 6.0, &value.to_string(), 10.0, Color32::from_gray(118), align); }
+            let label = crate::locale::hour_12(value as u32);
+            if (x - at_now).abs() > if label.is_some() { 42.0 } else { 26.0 } { self.text(c, x, area.bottom() - 6.0, &label.unwrap_or_else(|| value.to_string()), 10.0, Color32::from_gray(118), align); }
         }
         let band = lane.height() - if todos.is_empty() { 0.0 } else { CHIP + 2.0 };
         // 空档在最下面一层，安排盖在上面。
@@ -440,7 +441,7 @@ impl App {
         }
         if let Some(due) = item.due.as_deref() {
             let stamp = format!("{} {}", env.today, env.clock.get(..5).unwrap_or(""));
-            let (text, late) = if item.is_repeating() { (format!("{} {}", crate::model::repeat_label(item.repeat), due.get(11..16).unwrap_or("")), false) } else { (due_text(due, &env.today), !done && due < stamp.as_str()) };
+            let (text, late) = if item.is_repeating() { (format!("{} {}", crate::model::repeat_label(item.repeat), crate::locale::clock(due.get(11..16).unwrap_or(""))), false) } else { (due_text(due, &env.today), !done && due < stamp.as_str()) };
             self.text(&ink, right, mid, &text, 11.5, if late { WARN } else { theme::GRAY }, H::Right);
             right -= c.text_w(&text, 11.5, W::Regular) + 8.0;
         }
@@ -891,8 +892,9 @@ impl App {
                 delete = cross.clicked();
                 right -= 22.0;
             } else {
-                self.text(c, right, mid, &clip.at, 11.0, theme::DIM, H::Right);
-                right -= c.text_w(&clip.at, 11.0, W::Regular) + 8.0;
+                let at = crate::locale::clock(&clip.at);
+                self.text(c, right, mid, &at, 11.0, theme::DIM, H::Right);
+                right -= c.text_w(&at, 11.0, W::Regular) + 8.0;
                 if clip.pinned { paint::pin(c, right - 5.0, mid, 9.0, theme::LINK_SOFT); right -= 16.0; }
             }
             self.text(c, list.left(), mid, &c.fit(&crate::clipboard::preview(key), 13.0, W::Regular, right - list.left()), 13.0, theme::WHITE, H::Left);
@@ -921,7 +923,7 @@ impl App {
         let (left, right, key) = (card.left() + PAD, card.right() - PAD, clip.text.as_str());
         let mid = card.top() + HEAD / 2.0 + 1.0;
         c.centered_text(left, mid, crate::tr!("内容", "Content"), 13.0, W::Semibold, theme::WHITE, H::Left);
-        self.text(c, right, mid, &crate::tr!("{at} · {n} 字", "{at} · {n} chars"; at = clip.at, n = key.chars().count()), 11.0, theme::GRAY, H::Right);
+        self.text(c, right, mid, &crate::tr!("{at} · {n} 字", "{at} · {n} chars"; at = crate::locale::clock(&clip.at), n = key.chars().count()), 11.0, theme::GRAY, H::Right);
         let text = Rect::from_min_max(egui::pos2(left, card.top() + HEAD + 2.0), egui::pos2(right, card.bottom() - 74.0));
         let mut job = egui::text::LayoutJob::simple(crate::rtl_text::display(&key.chars().take(1200).collect::<String>()).into_owned(), c.font(13.0, W::Regular), Color32::from_gray(226), text.width() * c.s);
         job.wrap.max_rows = (text.height() / 19.0) as usize;

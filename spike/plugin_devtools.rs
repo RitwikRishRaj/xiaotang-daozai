@@ -177,7 +177,7 @@ impl LocalPlugins {
                         .insert(id, WatchedPackage::new(record, package));
                 }
                 Err(error) => {
-                    let message = format!("自动重载失败：{error}");
+                    let message = crate::tr!("自动重载失败：{error}", "Automatic reload failed: {error}";);
                     self.errors.insert(id.clone(), message.clone());
                     self.devtools.logs.append(&id, vec![message]);
                 }
@@ -190,7 +190,7 @@ impl LocalPlugins {
         let previous = &record.package.as_ref().unwrap().manifest;
         let package = Package::read(&record.origin)?;
         if package.manifest.id != id || previous.runtime != package.manifest.runtime {
-            return Err(fail("已安装插件的 ID 和运行环境须保持一致"));
+            return Err(fail(crate::tr!("已安装插件的 ID 和运行环境须保持一致", "The ID and runtime must match the installed plugin")));
         }
         if previous.source_kind() != package.manifest.source_kind() {
             record.source_grant = None;
@@ -258,14 +258,14 @@ fn source_ready(source: &Value) -> bool {
     source["status"].as_str() == Some("ready") && source["text"].is_string()
 }
 
-pub(super) const SCRIPT_TIMEOUT: &str = "插件计算超时";
+pub(super) fn script_timeout() -> &'static str { crate::tr!("插件计算超时", "The plugin took too long") }
 
 #[derive(Debug)]
 pub(super) struct ScriptTimeout;
 
 impl std::fmt::Display for ScriptTimeout {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(SCRIPT_TIMEOUT)
+        f.write_str(script_timeout())
     }
 }
 
@@ -345,14 +345,14 @@ pub(super) fn run_script(
                         let message = exception.message().unwrap_or_default();
                         let location = exception.stack().as_deref().and_then(script_location);
                         match location {
-                            Some((line, col)) => format!("{entry}:{line}:{col}：{message}"),
-                            None => format!("{entry}：{message}"),
+                            Some((line, col)) => crate::tr!("{entry}:{line}:{col}：{message}", "{entry}:{line}:{col}: {message}";),
+                            None => crate::tr!("{entry}：{message}", "{entry}: {message}";),
                         }
                     })
-                    .unwrap_or_else(|| format!("{entry}：脚本抛出异常"));
+                    .unwrap_or_else(|| crate::tr!("{entry}：脚本抛出异常", "{entry}: the script threw an error";));
                 Err(fail(&detail))
             }
-            Err(other) => Err(fail(&format!("{entry}：{other}"))),
+            Err(other) => Err(fail(&crate::tr!("{entry}：{other}", "{entry}: {other}";))),
         }
     });
     *lines = std::mem::take(&mut *captured.borrow_mut());
@@ -370,7 +370,7 @@ fn script_location(stack: &str) -> Option<(u32, u32)> {
 #[cfg(windows)]
 pub(super) fn capability_report(manifest: &Value) -> String {
     let runtime = manifest["runtime"].as_str().unwrap_or("");
-    let mut report = String::from("能力自检");
+    let mut report = String::from(crate::tr!("能力自检", "Capability check"));
     for name in manifest["capabilities"]
         .as_array()
         .into_iter()
@@ -380,7 +380,7 @@ pub(super) fn capability_report(manifest: &Value) -> String {
         let state = match capabilities::find(name) {
             Some(capability) if capability.runtime == "*" || capability.runtime == runtime => {
                 match name {
-                    "appearance.material" if !cfg!(feature = "sdk-material") => "未支持",
+                    "appearance.material" if !cfg!(feature = "sdk-material") => crate::tr!("未支持", "Not supported"),
                     "settings"
                     | "card"
                     | "calendar.marker"
@@ -390,11 +390,11 @@ pub(super) fn capability_report(manifest: &Value) -> String {
                     | "mail.view"
                     | "music.bar"
                     | "navigation.shortcuts"
-                    | "wireless.receivers" => "可用",
-                    _ => "实验",
+                    | "wireless.receivers" => crate::tr!("可用", "Available"),
+                    _ => crate::tr!("实验", "Experimental"),
                 }
             }
-            _ => "未支持",
+            _ => crate::tr!("未支持", "Not supported"),
         };
         report.push_str(&format!("\n  {name} · {state}"));
     }

@@ -49,15 +49,15 @@ pub(super) fn field_row(ui: &mut egui::Ui, plugin: &str, field: &Field, value: &
 
 fn field_label<'a>(plugin: &str, field: &'a Field) -> &'a str {
     match (plugin, field.key.as_str()) {
-        ("daozai.gold", "alert_usd") => "美元提醒",
-        ("daozai.gold", "alert_cny") => "人民币提醒",
-        ("daozai.live-pay", "salary") => "月薪",
-        ("daozai.live-pay", "paid") => "照常计薪",
-        ("daozai.live-pay", "pinned_show") => "显示内容",
-        ("daozai.world-clock", "name") => "城市名称",
-        ("daozai.days", "name") => "名称",
-        ("daozai.days", "pinned_text") => "常驻文字",
-        ("daozai.days", "pinned_day") => "常驻日子",
+        ("daozai.gold", "alert_usd") => crate::tr!("美元提醒", "USD alert"),
+        ("daozai.gold", "alert_cny") => crate::tr!("人民币提醒", "CNY alert"),
+        ("daozai.live-pay", "salary") => crate::tr!("月薪", "Monthly pay"),
+        ("daozai.live-pay", "paid") => crate::tr!("照常计薪", "Paid as usual"),
+        ("daozai.live-pay", "pinned_show") => crate::tr!("显示内容", "Show"),
+        ("daozai.world-clock", "name") => crate::tr!("城市名称", "City name"),
+        ("daozai.days", "name") => crate::tr!("名称", "Name"),
+        ("daozai.days", "pinned_text") => crate::tr!("常驻文字", "Pinned text"),
+        ("daozai.days", "pinned_day") => crate::tr!("常驻日子", "Pinned day"),
         _ => &field.label,
     }
 }
@@ -76,11 +76,11 @@ fn editor(ui: &mut egui::Ui, plugin: &str, field: &Field, value: &mut String) {
                 .iter()
                 .map(|choice| {
                     let label = match (plugin, field.key.as_str(), choice.value.as_str()) {
-                        ("daozai.live-pay", "pinned_show", "amount") => "今日金额",
-                        ("daozai.live-pay", "pinned_show", "countdown") => "倒计时",
-                        ("daozai.live-pay", "pinned_show", "alternate") => "轮换",
-                        ("daozai.world-clock", "pinned_city", "first") => "列表第一城",
-                        ("daozai.world-clock", "pinned_city", "selected") => "页面选中",
+                        ("daozai.live-pay", "pinned_show", "amount") => crate::tr!("今日金额", "Today's amount"),
+                        ("daozai.live-pay", "pinned_show", "countdown") => crate::tr!("倒计时", "Countdown"),
+                        ("daozai.live-pay", "pinned_show", "alternate") => crate::tr!("轮换", "Alternate"),
+                        ("daozai.world-clock", "pinned_city", "first") => crate::tr!("列表第一城", "First city in the list"),
+                        ("daozai.world-clock", "pinned_city", "selected") => crate::tr!("页面选中", "City selected on the page"),
                         _ => choice.label.as_str(),
                     };
                     (choice.value.as_str(), label)
@@ -109,9 +109,9 @@ fn editor(ui: &mut egui::Ui, plugin: &str, field: &Field, value: &mut String) {
             let min = f64::from(field.min.unwrap());
             let mut number = value.parse::<f64>().unwrap_or(min);
             let suffix = match (plugin, field.key.as_str()) {
-                ("daozai.gold", "alert_usd") => " 美元/盎司",
-                ("daozai.gold", "alert_cny") => " 元/克",
-                ("daozai.live-pay", "salary") => " 元",
+                ("daozai.gold", "alert_usd") => crate::tr!(" 美元/盎司", " USD/oz"),
+                ("daozai.gold", "alert_cny") => crate::tr!(" 元/克", " CNY/g"),
+                ("daozai.live-pay", "salary") => crate::tr!(" 元", " CNY"),
                 _ => field.unit.as_deref().unwrap_or_default(),
             };
             let mut control = egui::DragValue::new(&mut number)
@@ -185,8 +185,7 @@ fn editor(ui: &mut egui::Ui, plugin: &str, field: &Field, value: &mut String) {
         "weekdays" => {
             let mut days = super::script_settings::weekdays(value);
             ui.horizontal_wrapped(|ui| {
-                for (index, caption) in ["一", "二", "三", "四", "五", "六", "日"]
-                    .into_iter()
+                for (index, caption) in crate::model::weekday_names().iter().copied()
                     .enumerate()
                 {
                     let day = index as u8 + 1;
@@ -197,7 +196,7 @@ fn editor(ui: &mut egui::Ui, plugin: &str, field: &Field, value: &mut String) {
                         .corner_radius(12.0);
                     if ui
                         .add(button)
-                        .on_hover_text(format!("星期{caption}"))
+                        .on_hover_text(crate::tr!("星期{caption}", "{caption}";))
                         .clicked()
                     {
                         if on {
@@ -216,10 +215,10 @@ fn editor(ui: &mut egui::Ui, plugin: &str, field: &Field, value: &mut String) {
 
 fn text_editor(ui: &mut egui::Ui, plugin: &str, field: &Field, value: &mut String) {
     let (hint, limit, empty_default) = match (plugin, field.key.as_str()) {
-        ("daozai.world-clock", "name") => ("留空使用时区默认名", 80, true),
-        ("daozai.days", "name") => ("最多 12 字", 12, false),
-        ("daozai.days", "pinned_day") => ("最近的那一天，或填写名称", 80, true),
-        ("daozai.days", "pinned_text") => ("留空使用默认文字", 24, true),
+        ("daozai.world-clock", "name") => (crate::tr!("留空使用时区默认名", "Leave empty to use the time zone's name"), 80, true),
+        ("daozai.days", "name") => (crate::tr!("最多 12 字", "Up to 12 characters"), 12, false),
+        ("daozai.days", "pinned_day") => (crate::tr!("最近的那一天，或填写名称", "The nearest day, or enter a name"), 80, true),
+        ("daozai.days", "pinned_text") => (crate::tr!("留空使用默认文字", "Leave empty for the default text"), 24, true),
         _ => {
             ui.text_edit_singleline(value);
             return;
@@ -231,7 +230,7 @@ fn text_editor(ui: &mut egui::Ui, plugin: &str, field: &Field, value: &mut Strin
         .char_limit(limit).desired_width(width);
     let response = ui.add(input);
     let response = if plugin == "daozai.days" && field.key == "pinned_text" {
-        response.on_hover_text("可插入 {名称}、{天数}、{日期}、{星期}")
+        response.on_hover_text(crate::tr!("可插入 {名称}、{天数}、{日期}、{星期}", "You can insert {名称} (name), {天数} (days), {日期} (date) and {星期} (weekday)"))
     } else {
         response
     };
@@ -241,10 +240,10 @@ fn text_editor(ui: &mut egui::Ui, plugin: &str, field: &Field, value: &mut Strin
 }
 
 pub(super) fn day_pin_row(ui: &mut egui::Ui, field: &Field, value: &mut String, days: &[Values]) {
-    settings_control_row(ui, "常驻日子", SETTINGS_LABEL_W, |ui| {
+    settings_control_row(ui, crate::tr!("常驻日子", "Pinned day"), SETTINGS_LABEL_W, |ui| {
         ui.horizontal_wrapped(|ui| {
-            ui.menu_button("选择日子", |ui| {
-                if ui.selectable_label(value.as_str() == field.default, "自动选择最近的日子").clicked() {
+            ui.menu_button(crate::tr!("选择日子", "Choose a day"), |ui| {
+                if ui.selectable_label(value.as_str() == field.default, crate::tr!("自动选择最近的日子", "Use the nearest day automatically")).clicked() {
                     *value = field.default.clone();
                     ui.close_menu();
                 }
@@ -266,27 +265,27 @@ pub(super) fn day_pin_row(ui: &mut egui::Ui, field: &Field, value: &mut String, 
 fn date_editor(ui: &mut egui::Ui, value: &mut String) {
     let id = ui.make_persistent_id("date-month");
     ui.horizontal_wrapped(|ui| {
-        let input = egui::TextEdit::singleline(value).hint_text("年-月-日").desired_width(104.0);
+        let input = egui::TextEdit::singleline(value).hint_text(crate::tr!("年-月-日", "YYYY-MM-DD")).desired_width(104.0);
         if ui.add(input).changed() {
             ui.data_mut(|data| data.remove::<NaiveDate>(id));
         }
-        ui.menu_button("选择日期", |ui| {
+        ui.menu_button(crate::tr!("选择日期", "Choose a date"), |ui| {
             let selected = NaiveDate::parse_from_str(value, "%Y-%m-%d").ok();
             let mut month = ui.data(|data| data.get_temp::<NaiveDate>(id))
                 .unwrap_or_else(|| selected.unwrap_or_else(|| Local::now().date_naive()));
             month = month.with_day(1).unwrap_or(month);
             ui.horizontal(|ui| {
-                if ui.button("‹").on_hover_text("上个月").clicked() {
+                if ui.button("‹").on_hover_text(crate::tr!("上个月", "Previous month")).clicked() {
                     month = month.checked_sub_months(Months::new(1)).unwrap_or(month);
                 }
-                ui.label(format!("{}年{}月", month.year(), month.month()));
-                if ui.button("›").on_hover_text("下个月").clicked() {
+                ui.label(month.format(crate::tr!("%Y年%-m月", "%B %Y")).to_string());
+                if ui.button("›").on_hover_text(crate::tr!("下个月", "Next month")).clicked() {
                     month = month.checked_add_months(Months::new(1)).unwrap_or(month);
                 }
             });
             ui.data_mut(|data| data.insert_temp(id, month));
             egui::Grid::new(id.with("days")).spacing([3.0, 3.0]).show(ui, |ui| {
-                for weekday in ["一", "二", "三", "四", "五", "六", "日"] {
+                for weekday in crate::model::weekday_names().iter().copied() {
                     ui.weak(weekday);
                 }
                 ui.end_row();
@@ -347,9 +346,9 @@ fn multiline_text(ui: &mut egui::Ui, value: &mut String) -> bool {
 
 fn list_add_label(plugin: &str, key: &str) -> Option<&'static str> {
     match (plugin, key) {
-        ("daozai.live-pay", "breaks") => Some("添加休息时段"),
-        ("daozai.world-clock", "cities") => Some("添加城市"),
-        ("daozai.days", "days") => Some("添加日子"),
+        ("daozai.live-pay", "breaks") => Some(crate::tr!("添加休息时段", "Add a break")),
+        ("daozai.world-clock", "cities") => Some(crate::tr!("添加城市", "Add a city")),
+        ("daozai.days", "days") => Some(crate::tr!("添加日子", "Add a day")),
         _ => None,
     }
 }
@@ -358,7 +357,7 @@ fn list_item_summary(plugin: &str, row: &Values) -> (String, String) {
     let get = |key| row.get(key).map(String::as_str).unwrap_or("");
     match plugin {
         "daozai.live-pay" => {
-            let paid = if get("paid") == "true" { "计薪" } else { "不计薪" };
+            let paid = if get("paid") == "true" { crate::tr!("计薪", "Paid") } else { crate::tr!("不计薪", "Unpaid") };
             (format!("{}–{}", get("from"), get("to")), paid.to_owned())
         }
         "daozai.world-clock" => {
@@ -371,9 +370,9 @@ fn list_item_summary(plugin: &str, row: &Values) -> (String, String) {
         }
         _ => {
             let kind = match get("kind") {
-                "anniversary" => "纪念日",
-                "birthday" => "生日",
-                _ => "倒数",
+                "anniversary" => crate::tr!("纪念日", "Anniversary"),
+                "birthday" => crate::tr!("生日", "Birthday"),
+                _ => crate::tr!("倒数", "Countdown"),
             };
             (get("name").to_owned(), format!("{kind} · {}", get("date")))
         }
@@ -412,7 +411,7 @@ fn list_field(ui: &mut egui::Ui, plugin: &str, field: &Field, value: &mut String
     let add = ui.horizontal_wrapped(|ui| {
         let enabled = rows.len() < max_items;
         if let Some(label) = add_label {
-            let label = egui::RichText::new(format!("＋ {label}")).color(egui::Color32::WHITE).strong();
+            let label = egui::RichText::new(crate::tr!("＋ {label}", "+ {label}";)).color(egui::Color32::WHITE).strong();
             let button = egui::Button::new(label).fill(plugin_accent(ui)).min_size(egui::vec2(88.0, 28.0));
             let added = if city_list {
                 new_city = ui.add_enabled_ui(enabled, |ui| {
@@ -426,11 +425,11 @@ fn list_field(ui: &mut egui::Ui, plugin: &str, field: &Field, value: &mut String
             } else {
                 ui.add_enabled(enabled, button).clicked()
             };
-            if !enabled { ui.weak(format!("已达 {max_items} 项上限")); }
+            if !enabled { ui.weak(crate::tr!("已达 {max_items} 项上限", "Limit of {max_items} reached";)); }
             added
         } else {
             ui.label(&field.label);
-            ui.add_enabled(enabled, egui::Button::new("添加一行")).clicked()
+            ui.add_enabled(enabled, egui::Button::new(crate::tr!("添加一行", "Add a row"))).clicked()
         }
     }).inner;
     if add {
@@ -474,11 +473,11 @@ fn list_field(ui: &mut egui::Ui, plugin: &str, field: &Field, value: &mut String
                                 ui.painter().circle_filled(rect.center() + egui::vec2(x, y), 1.4, ui.visuals().weak_text_color());
                             }
                         }
-                        handle.on_hover_cursor(egui::CursorIcon::Grab).on_hover_text("拖动调整城市顺序")
+                        handle.on_hover_cursor(egui::CursorIcon::Grab).on_hover_text(crate::tr!("拖动调整城市顺序", "Drag to reorder cities"))
                             .dnd_set_drag_payload(CityDrag(list_id, i));
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let edit = ui.add(egui::Button::new(if selected { "收起" } else { "编辑" })
+                        let edit = ui.add(egui::Button::new(if selected { crate::tr!("收起", "Collapse") } else { crate::tr!("编辑", "Edit") })
                             .selected(selected).min_size(egui::vec2(50.0, 26.0))).clicked();
                         ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
                             ui.spacing_mut().item_spacing.y = 2.0;
@@ -524,9 +523,9 @@ fn list_field(ui: &mut egui::Ui, plugin: &str, field: &Field, value: &mut String
         if add_label.is_some() && open != Some(i) { continue; }
         ui.push_id(("editor", i), |ui| ui.group(|ui| {
                 if add_label.is_some() {
-                    ui.strong(format!("编辑 {}", list_item_summary(plugin, row).0));
+                    ui.strong(crate::tr!("编辑 {}", "Edit {}"; list_item_summary(plugin, row).0));
                 } else {
-                    ui.strong(format!("第 {} 行{}", i + 1, row_title(row)));
+                    ui.strong(crate::tr!("第 {} 行{}", "Row {}{}"; i + 1, row_title(row)));
                 }
                 for child in children {
                     let repeats = day_list && child.key == "yearly"
@@ -534,20 +533,20 @@ fn list_field(ui: &mut egui::Ui, plugin: &str, field: &Field, value: &mut String
                     let value = row.entry(child.key.clone()).or_insert_with(|| child.default.clone());
                     if !repeats { submit |= field_row(ui, plugin, child, value); }
                     if day_list && child.key == "pinned_text" {
-                        settings_hint(ui, "可用 {名称}、{天数}、{日期}、{星期}");
+                        settings_hint(ui, crate::tr!("可用 {名称}、{天数}、{日期}、{星期}", "Available: {名称} (name), {天数} (days), {日期} (date), {星期} (weekday)"));
                     }
                 }
                 ui.horizontal_wrapped(|ui| {
-                    if ui.add_enabled(i > 0, egui::Button::new("上移")).clicked() {
+                    if ui.add_enabled(i > 0, egui::Button::new(crate::tr!("上移", "Move up"))).clicked() {
                         edit = Some((i, Some(i - 1)));
                     }
                     if ui
-                        .add_enabled(i < last, egui::Button::new("下移"))
+                        .add_enabled(i < last, egui::Button::new(crate::tr!("下移", "Move down")))
                         .clicked()
                     {
                         edit = Some((i, Some(i + 1)));
                     }
-                    if ui.button("删除").clicked() {
+                    if ui.button(crate::tr!("删除", "Delete")).clicked() {
                         edit = Some((i, None));
                     }
                 });

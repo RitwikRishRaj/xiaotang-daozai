@@ -28,15 +28,15 @@ impl TryFrom<NavigationIconSpec> for NavigationIcon {
         let hex = background
             .strip_prefix('#')
             .filter(|hex| hex.len() == 6 && hex.bytes().all(|byte| byte.is_ascii_hexdigit()))
-            .ok_or("navigationIcon.background 须为 #RRGGBB")?;
+            .ok_or(crate::tr!("navigationIcon.background 须为 #RRGGBB", "navigationIcon.background must be #RRGGBB"))?;
         let [_, red, green, blue] = u32::from_str_radix(hex, 16)
-            .map_err(|_| "navigationIcon.background 须为 #RRGGBB")?
+            .map_err(|_| crate::tr!("navigationIcon.background 须为 #RRGGBB", "navigationIcon.background must be #RRGGBB"))?
             .to_be_bytes();
         if path.len() > 1024 || !path.is_ascii() {
-            return Err("navigationIcon.path 最多 1024 个 ASCII 字节");
+            return Err(crate::tr!("navigationIcon.path 最多 1024 个 ASCII 字节", "navigationIcon.path is limited to 1024 ASCII bytes"));
         }
         let commands = parse_path(&path, 64)
-            .map_err(|_| "navigationIcon.path 只支持 M、L、H、V、Q、C、Z，最多 64 条命令")?;
+            .map_err(|_| crate::tr!("navigationIcon.path 只支持 M、L、H、V、Q、C、Z，最多 64 条命令", "navigationIcon.path only supports M, L, H, V, Q, C and Z, up to 64 commands"))?;
         let mut draws = false;
         let inside = |point: &[f32; 2]| point.iter().all(|value| (0.0..=24.0).contains(value));
         for command in &commands {
@@ -48,12 +48,12 @@ impl TryFrom<NavigationIconSpec> for NavigationIcon {
                 PathCommand::Close => true,
             };
             if !valid {
-                return Err("navigationIcon.path 坐标须在 0 到 24 之间");
+                return Err(crate::tr!("navigationIcon.path 坐标须在 0 到 24 之间", "navigationIcon.path coordinates must be between 0 and 24"));
             }
             draws |= !matches!(command, PathCommand::Move(_) | PathCommand::Close);
         }
         if !draws {
-            return Err("navigationIcon.path 至少需要一条直线或曲线");
+            return Err(crate::tr!("navigationIcon.path 至少需要一条直线或曲线", "navigationIcon.path needs at least one line or curve"));
         }
         Ok(Self {
             path,

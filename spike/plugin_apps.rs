@@ -19,11 +19,11 @@ impl Grant {
         let selected = source_read::open_local_file(path, &AtomicBool::new(false))?;
         let target = if extension(path, "lnk") { crate::system::shortcut_target(path)? } else { path.to_path_buf() };
         if !extension(&target, "exe") {
-            return Err(fail("请选择本机 EXE 或指向本机 EXE 的无参数快捷方式"));
+            return Err(fail(crate::tr!("请选择本机 EXE 或指向本机 EXE 的无参数快捷方式", "Choose a local EXE, or a shortcut to one without arguments")));
         }
         let _approved = source_read::open_local_file(&target, &AtomicBool::new(false))?;
         drop(selected);
-        let name = path.file_stem().and_then(|name| name.to_str()).unwrap_or("应用")
+        let name = path.file_stem().and_then(|name| name.to_str()).unwrap_or(crate::tr!("应用", "App"))
             .chars().take(80).collect();
         Ok(Self { target, name })
     }
@@ -68,7 +68,7 @@ impl LocalPlugins {
             return if self.file_drop_spec(plugin).is_some() {
                 None
             } else {
-                Some(Err(fail("请拖入本机 EXE 或指向本机 EXE 的无参数快捷方式")))
+                Some(Err(fail(crate::tr!("请拖入本机 EXE 或指向本机 EXE 的无参数快捷方式", "Drop a local EXE, or a shortcut to one without arguments"))))
             };
         }
         Some(self.update_launch_apps(plugin, paths.iter().map(PathBuf::as_path), None))
@@ -89,19 +89,19 @@ impl LocalPlugins {
 
         let mut record = self.installed(plugin)?;
         if !record.package.as_ref().unwrap().manifest.has_capability("apps.launch") {
-            return Err(fail("此插件未声明本机应用启动权限"));
+            return Err(fail(crate::tr!("此插件未声明本机应用启动权限", "This plugin doesn't declare permission to launch local apps")));
         }
         if picked.len() > MAX_LAUNCH_APPS.saturating_sub(record.launch_apps.len()) {
-            return Err(fail(&format!("同一插件最多可授权 {MAX_LAUNCH_APPS} 个本机应用")));
+            return Err(fail(&crate::tr!("同一插件最多可授权 {MAX_LAUNCH_APPS} 个本机应用", "Each plugin can be allowed up to {MAX_LAUNCH_APPS} local apps";)));
         }
         let random = SystemRandom::new();
         for path in picked {
             let grant = Grant::from_path(path)?;
             if record.launch_apps.values().any(|app| app.target == grant.target) {
-                return Err(fail("已授权同一个本机应用"));
+                return Err(fail(crate::tr!("已授权同一个本机应用", "This local app is already allowed")));
             }
             let mut bytes = [0; 16];
-            random.fill(&mut bytes).map_err(|_| fail("无法生成应用授权 ID"))?;
+            random.fill(&mut bytes).map_err(|_| fail(crate::tr!("无法生成应用授权 ID", "Couldn't create an app approval ID")))?;
             let mut key = String::with_capacity(32);
             for byte in bytes { write!(key, "{byte:02x}")?; }
             record.launch_apps.insert(key, grant);
@@ -120,15 +120,15 @@ impl LocalPlugins {
 
     pub(super) fn launch_granted_app(&self, plugin: &str, key: &str) -> Result<()> {
         let record = self.records.get(plugin).filter(|record| record.enabled && !record.market_revoked)
-            .ok_or_else(|| fail("插件当前已停用"))?;
+            .ok_or_else(|| fail(crate::tr!("插件当前已停用", "The plugin is turned off")))?;
         if !record.package.as_ref().is_some_and(|package| package.manifest.has_capability("apps.launch")) {
-            return Err(fail("插件当前未声明应用启动权限"));
+            return Err(fail(crate::tr!("插件当前未声明应用启动权限", "The plugin doesn't declare permission to launch apps")));
         }
         let grant = record.launch_apps.get(key).filter(|grant| extension(&grant.target, "exe"))
-            .ok_or_else(|| fail("本机应用授权已失效"))?;
+            .ok_or_else(|| fail(crate::tr!("本机应用授权已失效", "The approval for this local app is no longer valid")))?;
         let _approved = source_read::open_local_file(&grant.target, &AtomicBool::new(false))?;
         let mut command = std::process::Command::new(&grant.target);
-        command.current_dir(grant.target.parent().ok_or_else(|| fail("本机应用目录无效"))?);
+        command.current_dir(grant.target.parent().ok_or_else(|| fail(crate::tr!("本机应用目录无效", "The local app's folder is invalid")))?);
         let null = std::process::Stdio::null;
         command.stdin(null()).stdout(null()).stderr(null()).spawn()?;
         Ok(())

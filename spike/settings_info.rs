@@ -60,7 +60,7 @@ pub(super) fn validate(manifest: &Manifest) -> Result<()> {
         return Ok(());
     };
     if manifest.api < 2 || !(1..=4).contains(&sections.len()) {
-        return Err(fail("settingsInfo 需要插件 API v2，须声明 1 至 4 个只读区"));
+        return Err(fail(crate::tr!("settingsInfo 需要插件 API v2，须声明 1 至 4 个只读区", "settingsInfo needs plugin API v2 and 1 to 4 read-only sections")));
     }
     let mut titles = BTreeSet::new();
     for section in sections {
@@ -72,7 +72,7 @@ pub(super) fn validate(manifest: &Manifest) -> Result<()> {
         };
         if !allowed_source {
             return Err(fail(
-                "settingsInfo 须引用脚本插件已声明的 data 文件或无线兼容包入口",
+                crate::tr!("settingsInfo 须引用脚本插件已声明的 data 文件或无线兼容包入口", "settingsInfo must point to a declared data file or the wireless pack's entry"),
             ));
         }
         let fields = &section.value_fields;
@@ -93,7 +93,7 @@ pub(super) fn validate(manifest: &Manifest) -> Result<()> {
             || section.separator.chars().count() > 8
             || section.separator.chars().any(char::is_control)
         {
-            return Err(fail("settingsInfo 的标题、说明、数据字段或分隔符无效"));
+            return Err(fail(crate::tr!("settingsInfo 的标题、说明、数据字段或分隔符无效", "settingsInfo has an invalid title, description, data field or separator")));
         }
     }
     Ok(())
@@ -111,7 +111,7 @@ pub(super) fn resolve(package: &Package, sections: &[Section]) -> Result<Vec<Row
                     .data
                     .get(file)
                     .map(String::as_str)
-                    .ok_or_else(|| fail(&format!("只读设置区缺少数据文件 {file}")))?
+                    .ok_or_else(|| fail(&crate::tr!("只读设置区缺少数据文件 {file}", "A read-only section is missing its data file {file}";)))?
             };
             let data: Value = serde_json::from_str(text)?;
             let data = match &section.source.rows {
@@ -122,20 +122,14 @@ pub(super) fn resolve(package: &Package, sections: &[Section]) -> Result<Vec<Row
                 .as_array()
                 .filter(|rows| rows.len() <= 256)
                 .ok_or_else(|| {
-                    fail(&format!(
-                        "只读设置区「{}」需要至多 256 行的数组",
-                        section.title
-                    ))
+                    fail(&crate::tr!("只读设置区「{}」需要至多 256 行的数组", "The read-only section “{}” needs a list of up to 256 rows"; section.title))
                 })?;
             rows.iter()
                 .enumerate()
                 .map(|(index, row)| {
                     resolve_row(section, row).ok_or_else(|| {
-                        fail(&format!(
-                            "只读设置区「{}」第 {} 行的数据字段无效",
-                            section.title,
-                            index + 1
-                        ))
+                        fail(&crate::tr!("只读设置区「{}」第 {} 行的数据字段无效", "The read-only section “{}” has an invalid data field in row {}"; section.title,
+                            index + 1))
                     })
                 })
                 .collect()
@@ -174,10 +168,10 @@ pub(super) fn show(ui: &mut egui::Ui, package: &Package) {
                 settings_hint(ui, description);
             }
             if rows.is_empty() {
-                settings_hint(ui, "暂无条目");
+                settings_hint(ui, crate::tr!("暂无条目", "No items yet"));
                 return;
             }
-            settings_hint(ui, &format!("共 {} 项", rows.len()));
+            settings_hint(ui, &crate::tr!("共 {} 项", "{} items"; rows.len()));
             draw_rows(
                 ui,
                 !section.value_fields.is_empty(),

@@ -209,14 +209,14 @@ impl ScriptNotice {
         validate_text("notice.id", &self.id, 128)?;
         validate_text("notice.title", &self.title, 40)?;
         if self.icon.as_deref().is_some_and(|icon| crate::plugin_setting_catalog::icon_path(icon).is_none()) {
-            return Err(fail("notice.icon 须使用内置画布图标名称"));
+            return Err(fail(crate::tr!("notice.icon 须使用内置画布图标名称", "notice.icon must be the name of a built-in canvas icon")));
         }
         if let Some(body) = &mut self.body {
             if body.chars().any(|ch| ch != '\n' && ch.is_control()) {
-                return Err(fail("notice.body 只允许换行和普通文本"));
+                return Err(fail(crate::tr!("notice.body 只允许换行和普通文本", "notice.body can only contain plain text and line breaks")));
             }
             if let Some((end, _)) = body.char_indices().nth(120) {
-                logs.push(format!("notice.body 共 {} 字，已截取前 120 字", body.chars().count()));
+                logs.push(crate::tr!("notice.body 共 {} 字，已截取前 120 字", "notice.body has {} characters; only the first 120 are shown"; body.chars().count()));
                 body.truncate(end);
             }
         }
@@ -497,7 +497,7 @@ impl Manifest {
             .chain(status.items.iter().filter_map(|item| item.open.as_deref()));
         for link in links {
             if self.open_action_url(link).is_none() {
-                return Err(fail("动作链接须为允许的 HTTPS 地址；未声明域名需要 browser.open"));
+                return Err(fail(crate::tr!("动作链接须为允许的 HTTPS 地址；未声明域名需要 browser.open", "Action links must be allowed HTTPS addresses. Domains that aren't declared need browser.open")));
             }
         }
         Ok(())
@@ -507,11 +507,11 @@ impl Manifest {
         for node in nodes {
             if let Some(hit) = &node.hit {
                 if !self.has_capability("action") {
-                    return Err(fail("画布的点击区域需要声明 action"));
+                    return Err(fail(crate::tr!("画布的点击区域需要声明 action", "Clickable canvas areas need action")));
                 }
                 if let Hit::Open(url) = hit {
                     if self.open_action_url(url).is_none() {
-                        return Err(fail("动作链接须为允许的 HTTPS 地址；未声明域名需要 browser.open"));
+                        return Err(fail(crate::tr!("动作链接须为允许的 HTTPS 地址；未声明域名需要 browser.open", "Action links must be allowed HTTPS addresses. Domains that aren't declared need browser.open")));
                     }
                 }
             }
@@ -619,7 +619,7 @@ impl LocalPlugins {
     pub(super) fn set_device_use_grant(&mut self, id: &str, enabled: bool) -> Result<()> {
         let mut record = self.installed(id)?;
         if !record.subscribes_to(EventName::DeviceUse) {
-            return Err(fail("此插件未声明摄像头和麦克风的使用状态事件"));
+            return Err(fail(crate::tr!("此插件未声明摄像头和麦克风的使用状态事件", "This plugin doesn't declare camera and microphone events")));
         }
         if record.device_use_granted != enabled {
             record.device_use_granted = enabled;
@@ -800,7 +800,7 @@ impl LocalPlugins {
                     !reported
                 });
                 if report {
-                    logs.append(id, vec!["画布绘制超过 4 毫秒，已回退到缓存帧".to_owned()]);
+                    logs.append(id, vec![crate::tr!("画布绘制超过 4 毫秒，已回退到缓存帧", "Drawing the canvas took over 4 ms, so a cached frame is shown").to_owned()]);
                 }
             }
         };

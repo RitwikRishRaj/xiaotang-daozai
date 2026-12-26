@@ -81,7 +81,7 @@ impl LocalPlugins {
         if !record.package.as_ref().unwrap().manifest.has_capability("quota.read")
             || allow && !self.quota_accounts.iter().any(|share| share.id == account)
         {
-            return Err(fail("请核对插件能力与 AI 额度账号"));
+            return Err(fail(crate::tr!("请核对插件能力与 AI 额度账号", "Check the plugin's capabilities and the AI quota account")));
         }
         let changed = if allow { record.quota_accounts.insert(account.to_owned()) }
             else { record.quota_accounts.remove(account) };

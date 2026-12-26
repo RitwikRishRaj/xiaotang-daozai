@@ -219,7 +219,7 @@ fn add_icon(hwnd: HWND, hicon: HICON) -> bool {
         hIcon: hicon,
         ..Default::default()
     };
-    fill_tip(&mut nid.szTip, "岛仔");
+    fill_tip(&mut nid.szTip, crate::tr!("岛仔", "Daozai"));
     unsafe {
         if !Shell_NotifyIconW(NIM_ADD, &nid).as_bool() {
             // explorer 里已有同名残留时，用 MODIFY 顶掉
@@ -497,7 +497,7 @@ impl Tray {
                 let hwnd = match CreateWindowExW(
                     WS_EX_TOOLWINDOW,
                     class,
-                    w!("岛仔托盘"),
+                    w!("Daozai tray"),
                     WS_POPUP,
                     0,
                     0,
@@ -902,11 +902,21 @@ fn request_existing_window(hwnd:HWND,calendar:bool)->bool {unsafe{
 
 pub fn activate_existing(calendar:bool)->bool {unsafe{
     let Ok(tray)=FindWindowW(w!("DaozaiTray"),PCWSTR::null()) else{return false;};
-    let Ok(window)=FindWindowW(PCWSTR::null(),w!("岛仔")) else{return false;};
-    let(mut tray_pid,mut window_pid)=(0,0);
+    let mut tray_pid=0;
     GetWindowThreadProcessId(tray,Some(&mut tray_pid));
-    GetWindowThreadProcessId(window,Some(&mut window_pid));
-    if tray_pid==0 || tray_pid!=window_pid{return false;}
+    if tray_pid==0{return false;}
+    // 别的程序（例如同名文件夹窗口）也可能叫 Daozai，按进程认；旧版本的窗口标题是「岛仔」。
+    let find=|title:PCWSTR|{
+        let mut window=HWND::default();
+        while let Ok(next)=FindWindowExW(HWND::default(),window,PCWSTR::null(),title){
+            let mut pid=0;
+            GetWindowThreadProcessId(next,Some(&mut pid));
+            if pid==tray_pid{return Some(next);}
+            window=next;
+        }
+        None
+    };
+    let Some(window)=find(w!("Daozai")).or_else(||find(w!("岛仔"))) else{return false;};
     // 托盘有独立线程，能接收消息不代表界面线程仍可响应。
     if SendMessageTimeoutW(window,WM_NULL,WPARAM(0),LPARAM(0),
         SMTO_ABORTIFHUNG|SMTO_ERRORONEXIT,1500,None).0==0{return false;}

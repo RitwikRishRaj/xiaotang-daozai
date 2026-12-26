@@ -6,7 +6,7 @@ use std::sync::{Arc,atomic::{AtomicBool,Ordering},mpsc::Receiver};
 pub(crate) use qweather::{Provider,normalize_host};
 pub(crate) fn updated_at(at:i64)->String {
     if at<=0{return crate::tr!("未取得", "Unavailable").into();}
-    chrono::DateTime::from_timestamp(at,0).map(|d|d.with_timezone(&chrono::Local).format("%m-%d %H:%M").to_string()).unwrap_or_else(||crate::tr!("未取得", "Unavailable").into())
+    chrono::DateTime::from_timestamp(at,0).map(|d|crate::locale::clock(&d.with_timezone(&chrono::Local).format("%m-%d %H:%M").to_string())).unwrap_or_else(||crate::tr!("未取得", "Unavailable").into())
 }
 
 /// 来源选项：地域图标、来源名、短标签；整张卡片都可点击。

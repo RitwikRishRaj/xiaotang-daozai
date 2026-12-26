@@ -73,7 +73,7 @@ impl Snapshot {
     pub(crate) fn open_task(&self, id: &str) -> Result<(), &'static str> {
         let url = self
             .task_url(id, now())
-            .ok_or("这条 Codex 会话已从任务列表移除")?;
+            .ok_or(crate::tr!("这条 Codex 会话已从任务列表移除", "This Codex session was removed from the task list"))?;
         open_url(&url)
     }
 }
@@ -317,7 +317,7 @@ fn snapshot_at(root: &Path, now: i64) -> Snapshot {
                 record.status
             };
             Some(Task {
-                title: format!("Codex 会话 {}", &id[..5]),
+                title: crate::tr!("Codex 会话 {}", "Codex session {}"; &id[..5]),
                 id,
                 status,
                 updated_at: record.updated_at,
@@ -369,7 +369,7 @@ pub fn run_hook() {
 #[cfg(windows)]
 pub(crate) fn open_thread(thread: &str) -> Result<(), &'static str> {
     if !valid_thread(thread) {
-        return Err("Codex 会话标识无效");
+        return Err(crate::tr!("Codex 会话标识无效", "Invalid Codex session ID"));
     }
     open_url(&format!("codex://threads/{thread}"))
 }
@@ -393,12 +393,12 @@ fn open_url(url: &str) -> Result<(), &'static str> {
     };
     (result.0 as usize > 32)
         .then_some(())
-        .ok_or("无法打开 Codex 会话，请确认已安装 Codex 桌面版")
+        .ok_or(crate::tr!("无法打开 Codex 会话，请确认已安装 Codex 桌面版", "Couldn't open the Codex session. Check that the Codex desktop app is installed"))
 }
 
 #[cfg(not(windows))]
 fn open_url(_: &str) -> Result<(), &'static str> {
-    Err("当前系统不支持打开 Codex 桌面会话")
+    Err(crate::tr!("当前系统不支持打开 Codex 桌面会话", "This system can't open Codex desktop sessions"))
 }
 
 #[cfg(test)]

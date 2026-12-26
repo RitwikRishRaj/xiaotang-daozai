@@ -77,7 +77,7 @@ impl<'de> Deserialize<'de> for Slide {
             .map(serde_json::from_value).transpose().map_err(Error::custom)?;
         let fit_width = value.as_object_mut()
             .and_then(|fields| fields.remove("fit_width"))
-            .map(|value| value.as_bool().ok_or_else(|| Error::custom("常驻画布 fit_width 须为布尔值")))
+            .map(|value| value.as_bool().ok_or_else(|| Error::custom(crate::tr!("常驻画布 fit_width 须为布尔值", "A pinned canvas's fit_width must be true or false"))))
             .transpose()?
             .unwrap_or(false);
         let (width, canvas) = Canvas::parse_pinned(value).map_err(Error::custom)?;
@@ -157,14 +157,14 @@ impl Pinned {
     pub(super) fn validate_primary(&self, package: &super::Package, status: Option<&crate::plugin_status::PluginStatus>) -> Result<()> {
         for primary in self.primary_entries() {
             if !package.manifest.has_surface(Surface::StatusPage) {
-                return Err(fail("常驻快捷入口需要声明 status.page"));
+                return Err(fail(crate::tr!("常驻快捷入口需要声明 status.page", "A pinned shortcut needs status.page")));
             }
             if let PinnedPrimary::Action { action, label } = primary {
                 if !package.manifest.has_capability("action") {
-                    return Err(fail("常驻快捷动作需要声明 action"));
+                    return Err(fail(crate::tr!("常驻快捷动作需要声明 action", "A pinned quick action needs action")));
                 }
                 if !status.is_some_and(|status| status.actions.iter().any(|a| &a.id == action && &a.label == label)) {
-                    return Err(fail("常驻快捷动作的 action 和 label 须与本次 status.actions 中的按钮一致"));
+                    return Err(fail(crate::tr!("常驻快捷动作的 action 和 label 须与本次 status.actions 中的按钮一致", "A pinned quick action's action and label must match a button in status.actions")));
                 }
             }
         }
@@ -174,7 +174,7 @@ impl Pinned {
     pub(super) fn validate_canvas(&self, package: &super::Package) -> Result<()> {
         if let Some(slides) = &self.canvas {
             if !package.manifest.supports_canvas_images() {
-                return Err(fail("常驻画布需要页面管理的常驻组件或 status.canvas"));
+                return Err(fail(crate::tr!("常驻画布需要页面管理的常驻组件或 status.canvas", "A pinned canvas needs a pinned widget or status.canvas")));
             }
             for slide in slides.all().iter().chain(self.side_canvas.iter()) {
                 slide.canvas.validate_images(|name| package.canvas_images.contains_key(name))
@@ -680,7 +680,7 @@ impl PinnedState {
     pub(super) fn save(&mut self, dir: &Path, order: Vec<String>) -> Result<()> {
         let encoded = serde_json::to_vec(&order)?;
         if encoded.len() as u64 > ORDER_LIMIT {
-            return Err(fail("岛上常驻顺序文件超出大小限制"));
+            return Err(fail(crate::tr!("岛上常驻顺序文件超出大小限制", "The pinned order file is too large")));
         }
         crate::model::atomic_write(&dir.join(ORDER_FILE), &encoded).map_err(|e| super::plugin_file_error(&e))?;
         self.order = order;
@@ -804,7 +804,7 @@ impl LocalPlugins {
         let mut order = self.pinned.order.clone();
         if enabled {
             if self.pinned_name(id).is_none() {
-                return Err(fail("此插件未声明岛上常驻位"));
+                return Err(fail(crate::tr!("此插件未声明岛上常驻位", "This plugin doesn't declare pinned content")));
             }
             if order.iter().any(|item| item == id) {
                 return Ok(());

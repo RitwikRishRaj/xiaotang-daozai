@@ -39,10 +39,10 @@ pub fn report(title: &str, details: &str) {
         if std::thread::panicking() && std::thread::current().name() == Some("main") {
             // 渲染异常时主线程可能无法再处理窗口消息。日志已落盘，弹窗不可见也要允许进程结束。
             wait_for_dialog(std::time::Duration::from_secs(30), move || unsafe {
-                MessageBoxW(None, PCWSTR(wide.as_ptr()), w!("岛仔"), MB_OK | MB_ICONERROR | MB_SETFOREGROUND | MB_TOPMOST);
+                MessageBoxW(None, PCWSTR(wide.as_ptr()), w!("Daozai"), MB_OK | MB_ICONERROR | MB_SETFOREGROUND | MB_TOPMOST);
             });
         } else {
-            unsafe { MessageBoxW(None, PCWSTR(wide.as_ptr()), w!("岛仔"), MB_OK | MB_ICONERROR); }
+            unsafe { MessageBoxW(None, PCWSTR(wide.as_ptr()), w!("Daozai"), MB_OK | MB_ICONERROR); }
         }
     }
     #[cfg(not(windows))]
@@ -125,7 +125,7 @@ pub fn note_renderer_restart(reason: &str) {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs();
     let uptime = STARTED.get().map(|at| at.elapsed().as_secs()).unwrap_or(0);
     let reason: String = reason.chars().filter(|c| !c.is_control()).take(160).collect();
-    daozai::resources::append_log(&diagnostics_dir(), "auto-restart", &format!("{now} 运行 {uptime} 秒后{reason}，已自动重启"));
+    daozai::resources::append_log(&diagnostics_dir(), "auto-restart", &daozai::tr!("{now} 运行 {uptime} 秒后{reason}，已自动重启", "{now} after {uptime} s of uptime: {reason}; restarted automatically";));
 }
 
 /// 换屏后为换用显卡而重启，10 分钟内最多一次：新显卡用不了时不会反复重启。
@@ -266,7 +266,7 @@ pub fn install() {
         let graphics = GRAPHICS.get().map(String::as_str).unwrap_or_default();
         let mut details = panic_details(&location, message, graphics, std::backtrace::Backtrace::force_capture());
         // DX12 内存耗尽：标记下次启动回退，避免重启后再涨一次。
-        if wgpu_out_of_memory(&location, message) && daozai::renderer::request_backend_fallback("图形内存耗尽") {
+        if wgpu_out_of_memory(&location, message) && daozai::renderer::request_backend_fallback(daozai::tr!("图形内存耗尽", "Graphics memory ran out")) {
             details.push_str(daozai::tr!("\n判断：Direct3D 12 内存耗尽，已标记下次启动时切换渲染方式。\n", "\nDiagnosis: Direct3D 12 ran out of memory; the renderer will be switched on the next launch.\n"));
         }
         // 主线程出错会让整个岛仔退出：记下原因后直接自动重启，不弹窗打断。后台线程出错不影响主界面，仍按原样提示。

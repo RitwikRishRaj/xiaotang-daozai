@@ -13,27 +13,32 @@ pub(crate) struct Draft {
     /// 导入日程自带的入会链接，编辑时间和标题后仍保留。
     pub join: Option<String>,
 }
+/// A typed time in either format.
+pub(crate) fn time_of(text: &str) -> Option<NaiveTime> {
+    crate::locale::parse_clock(text).and_then(|minutes| NaiveTime::from_hms_opt(minutes / 60, minutes % 60, 0))
+}
+
 impl Draft {
     pub fn new(day: NaiveDate) -> Self {
         let now=Local::now()+Duration::minutes(30);
         let start=if day==Local::now().date_naive(){now.naive_local().with_second(0).unwrap()}
             else{day.and_hms_opt(9,0,0).unwrap()};
         let end=start+Duration::hours(1);
-        Self{uid:None,title:String::new(),start_date:start.format("%Y-%m-%d").to_string(),start_time:start.format("%H:%M").to_string(),
-            end_date:end.format("%Y-%m-%d").to_string(),end_time:end.format("%H:%M").to_string(),all_day:false,reminder:Some(15),
+        Self{uid:None,title:String::new(),start_date:start.format("%Y-%m-%d").to_string(),start_time:crate::locale::clock(&start.format("%H:%M").to_string()),
+            end_date:end.format("%Y-%m-%d").to_string(),end_time:crate::locale::clock(&end.format("%H:%M").to_string()),all_day:false,reminder:Some(15),
             error:String::new(),focused:false,confirm_delete:false,picker:None,join:None}
     }
     pub fn edit(entry:&Entry)->Self {
         let start=chrono::DateTime::from_timestamp(entry.event.start,0).unwrap().with_timezone(&Local);
         let end=chrono::DateTime::from_timestamp(entry.event.end.unwrap_or(entry.event.start+3600)-if entry.event.all_day{1}else{0},0).unwrap().with_timezone(&Local);
-        Self{uid:Some(entry.event.uid.clone()),title:entry.event.title.clone(),start_date:start.format("%Y-%m-%d").to_string(),start_time:start.format("%H:%M").to_string(),
-            end_date:end.format("%Y-%m-%d").to_string(),end_time:end.format("%H:%M").to_string(),all_day:entry.event.all_day,reminder:entry.reminder,
+        Self{uid:Some(entry.event.uid.clone()),title:entry.event.title.clone(),start_date:start.format("%Y-%m-%d").to_string(),start_time:crate::locale::clock(&start.format("%H:%M").to_string()),
+            end_date:end.format("%Y-%m-%d").to_string(),end_time:crate::locale::clock(&end.format("%H:%M").to_string()),all_day:entry.event.all_day,reminder:entry.reminder,
             error:String::new(),focused:false,confirm_delete:false,picker:None,join:entry.event.join.clone()}
     }
     pub fn entry(&self)->Result<Entry,String> {
         if self.title.trim().is_empty(){return Err(crate::tr!("请填写日程名称", "Enter an event title.").into());}
         let date=|text:&str|NaiveDate::parse_from_str(text.trim(),"%Y-%m-%d").map_err(|_|crate::tr!("日期格式：2026-11-03", "Use YYYY-MM-DD, such as 2026-11-03.").to_string());
-        let time=|text:&str|NaiveTime::parse_from_str(text.trim(),"%H:%M").map_err(|_|crate::tr!("时间格式：18:30", "Use HH:MM, such as 18:30.").to_string());
+        let time=|text:&str|time_of(text).ok_or_else(||crate::tr!("时间格式：18:30", "Use a time such as 18:30 or 6:30 PM.").to_string());
         let start_day=date(&self.start_date)?;let end_day=date(&self.end_date)?;
         let (start,end)=if self.all_day {
             (start_day.and_hms_opt(0,0,0).unwrap(),end_day.succ_opt().ok_or(crate::tr!("结束日期无效", "Invalid end date."))?.and_hms_opt(0,0,0).unwrap())

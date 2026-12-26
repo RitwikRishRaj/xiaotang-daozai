@@ -56,13 +56,13 @@ impl Spec {
             })
         {
             return Err(fail(
-                "fileDrop.extensions 须声明 1 至 16 个不同的小写字母或数字扩展名，每个最多 10 位",
+                crate::tr!("fileDrop.extensions 须声明 1 至 16 个不同的小写字母或数字扩展名，每个最多 10 位", "fileDrop.extensions needs 1 to 16 different extensions in lowercase letters or digits, up to 10 characters each"),
             ));
         }
         if self.mode == Mode::Image
             && !self.extensions.iter().all(|extension| images::supports(extension))
         {
-            return Err(fail("图片拖放仅支持 PNG、JPEG 和 WebP 扩展名"));
+            return Err(fail(crate::tr!("图片拖放仅支持 PNG、JPEG 和 WebP 扩展名", "Image drop only supports PNG, JPEG and WebP extensions")));
         }
         Ok(())
     }
@@ -74,16 +74,13 @@ impl Spec {
     }
 
     fn title(&self) -> String {
-        format!(
-            "拖入 {} 文件",
-            self.extensions.join("、").to_ascii_uppercase()
-        )
+        crate::tr!("拖入 {} 文件", "Drop {} files here"; self.extensions.join(crate::tr!("、", ", ")).to_ascii_uppercase())
     }
 
     fn limits(&self) -> &'static str {
         match self.mode {
-            Mode::Text => "每次最多 8 个 UTF-8 文件，每个 128 KiB，合计 512 KiB。",
-            Mode::Image => images::LIMITS_TEXT,
+            Mode::Text => crate::tr!("每次最多 8 个 UTF-8 文件，每个 128 KiB，合计 512 KiB。", "Up to 8 UTF-8 files at a time, 128 KiB each, 512 KiB in total."),
+            Mode::Image => images::limits_text(),
         }
     }
 }
@@ -106,7 +103,7 @@ impl Package {
                 &mut Vec::new(),
             )? != "ready"
         {
-            return Err(fail("声明 file.drop 的脚本须提供 fileDrop(input) 函数"));
+            return Err(fail(crate::tr!("声明 file.drop 的脚本须提供 fileDrop(input) 函数", "A script that declares file.drop must provide a fileDrop(input) function")));
         }
         Ok(())
     }
@@ -173,7 +170,7 @@ impl<T: Send + 'static> Worker<T> {
         match self.result.try_recv() {
             Ok(result) => Some(Ok(result)),
             Err(mpsc::TryRecvError::Empty) => None,
-            Err(mpsc::TryRecvError::Disconnected) => Some(Err("文件任务中断，请重试".into())),
+            Err(mpsc::TryRecvError::Disconnected) => Some(Err(crate::tr!("文件任务中断，请重试", "The file task was interrupted. Please try again").into())),
         }
     }
 }
@@ -254,7 +251,7 @@ impl State {
         paths: Vec<PathBuf>,
         ctx: &egui::Context,
     ) -> std::result::Result<(), String> {
-        let spec = plugins.file_drop_spec(id).ok_or("当前页面无法接收文件")?;
+        let spec = plugins.file_drop_spec(id).ok_or(crate::tr!("当前页面无法接收文件", "This page can't receive files"))?;
         if let Some((target, operation)) = &self.0 {
             if target.current(plugins)
                 && match operation {
@@ -263,7 +260,7 @@ impl State {
                     _ => false,
                 }
             {
-                return Err("请先完成或取消上一批文件".into());
+                return Err(crate::tr!("请先完成或取消上一批文件", "Finish or cancel the previous files first").into());
             }
         }
         let record = &plugins.records[id];
@@ -279,7 +276,7 @@ impl State {
         let call = target.clone();
         let operation = Worker::start(ctx, move |cancelled| call.process(paths, cancelled))
             .map_or_else(
-                |_| Operation::Error("无法启动文件处理，请重试".into()),
+                |_| Operation::Error(crate::tr!("无法启动文件处理，请重试", "Couldn't start processing the files. Please try again").into()),
                 Operation::Processing,
             );
         self.0 = Some((target, operation));
@@ -302,26 +299,23 @@ impl State {
             .as_mut()
             .filter(|(target, _)| target.id == id && target.current(plugins));
         let (label, save, discard) = match active.as_deref().map(|(_, operation)| operation) {
-            Some(Operation::Processing(_)) => ("正在处理文件…".into(), false, true),
-            Some(Operation::Saving(_)) => ("正在保存结果…".into(), false, false),
+            Some(Operation::Processing(_)) => (crate::tr!("正在处理文件…", "Processing files…").into(), false, true),
+            Some(Operation::Saving(_)) => (crate::tr!("正在保存结果…", "Saving results…").into(), false, false),
             Some(Operation::Result(batch)) if batch.pending.is_empty() => (
                 if batch.saved > 0 {
-                    format!("已在原文件旁保存 {} 个结果", batch.saved)
+                    crate::tr!("已在原文件旁保存 {} 个结果", "Saved {} results next to the original files"; batch.saved)
                 } else {
-                    "处理完成，没有生成文件".into()
+                    crate::tr!("处理完成，没有生成文件", "Done. No files were created").into()
                 },
                 false,
                 false,
             ),
             Some(Operation::Result(batch)) => (
                 if batch.attempted {
-                    format!(
-                        "已保存 {} 个，{} 个待重试",
-                        batch.saved,
-                        batch.pending.len()
-                    )
+                    crate::tr!("已保存 {} 个，{} 个待重试", "{} saved, {} to retry"; batch.saved,
+                        batch.pending.len())
                 } else {
-                    format!("已生成 {} 个结果", batch.pending.len())
+                    crate::tr!("已生成 {} 个结果", "{} results ready"; batch.pending.len())
                 },
                 true,
                 true,
@@ -360,19 +354,16 @@ impl State {
         );
         if !save && !discard {
             c.hit(43.0, y, 333.0, 22.0, ("plugin-file-drop", id))
-                .on_hover_text(format!(
-                    "{}。{}",
-                    spec.title(),
-                    spec.limits()
-                ));
+                .on_hover_text(crate::tr!("{}。{}", "{}. {}"; spec.title(),
+                    spec.limits()));
         }
-        if discard && button(&c, 333.0, y, 37.0, "取消", ("plugin-drop-discard", id)).clicked() {
+        if discard && button(&c, 333.0, y, 37.0, crate::tr!("取消", "Cancel"), ("plugin-drop-discard", id)).clicked() {
             self.0 = None;
             return;
         }
         if save
-            && button(&c, 261.0, y, 69.0, "保存结果", ("plugin-drop-save", id))
-                .on_hover_text("保存到原文件旁，保留原件")
+            && button(&c, 261.0, y, 69.0, crate::tr!("保存结果", "Save"), ("plugin-drop-save", id))
+                .on_hover_text(crate::tr!("保存到原文件旁，保留原件", "Save next to the original files and keep the originals"))
                 .clicked()
         {
             if let Some((_, operation @ Operation::Result(_))) = active {
@@ -443,20 +434,17 @@ impl Target {
         cancelled: &AtomicBool,
     ) -> std::result::Result<Vec<PendingFile>, String> {
         if !(1..=FILES_MAX).contains(&paths.len()) {
-            return Err("请一次拖入 1 至 8 个本地文件".into());
+            return Err(crate::tr!("请一次拖入 1 至 8 个本地文件", "Drop 1 to 8 local files at a time").into());
         }
         for path in &paths {
             path.file_name().and_then(|name| name.to_str())
-                .ok_or("请拖入普通的本地文件")?;
+                .ok_or(crate::tr!("请拖入普通的本地文件", "Drop regular local files"))?;
             if !path
                 .extension()
                 .and_then(|extension| extension.to_str())
                 .is_some_and(|extension| self.spec.accepts(extension))
             {
-                return Err(format!(
-                    "该插件只接收 {} 文件",
-                    self.spec.extensions.join("、").to_ascii_uppercase()
-                ));
+                return Err(crate::tr!("该插件只接收 {} 文件", "This plugin only accepts {} files"; self.spec.extensions.join(crate::tr!("、", ", ")).to_ascii_uppercase()));
             }
         }
         match self.spec.mode {
@@ -477,11 +465,11 @@ impl Target {
             let text = source_read::grant_file(path)?
                 .read(cancelled)
                 .map_err(|_| {
-                    format!("无法读入 {name}：请检查文件类型、编码和大小（每个最多 128 KiB）")
+                    crate::tr!("无法读入 {name}：请检查文件类型、编码和大小（每个最多 128 KiB）", "Couldn't read {name}. Check its type, encoding and size (up to 128 KiB each)";)
                 })?;
             bytes += text.len();
             if bytes > BATCH_BYTES_MAX {
-                return Err("本次文件合计超过 512 KiB".into());
+                return Err(crate::tr!("本次文件合计超过 512 KiB", "These files total more than 512 KiB").into());
             }
             files.push(InputFile {
                 name: name.into(),
@@ -497,7 +485,7 @@ impl Target {
         files: impl Serialize,
         cancelled: &AtomicBool,
     ) -> std::result::Result<String, String> {
-        source_read::check_cancelled(cancelled).map_err(|_| "文件处理已取消")?;
+        source_read::check_cancelled(cancelled).map_err(|_| crate::tr!("文件处理已取消", "File processing was canceled"))?;
         devtools::run_script(
             self.script.as_bytes(),
             &self.entry,
@@ -505,12 +493,12 @@ impl Target {
             "JSON.stringify(fileDrop(__input))",
             &mut Vec::new(),
         )
-        .map_err(|_| "插件处理文件失败，请查看插件说明".into())
+        .map_err(|_| crate::tr!("插件处理文件失败，请查看插件说明", "The plugin couldn't process the files. Check its description").into())
     }
 }
 
 fn parse_results(raw: &str, paths: &[PathBuf]) -> std::result::Result<Vec<PendingFile>, String> {
-    let invalid = || "插件返回的文件结果无效".to_owned();
+    let invalid = || crate::tr!("插件返回的文件结果无效", "The plugin returned an invalid file result").to_owned();
     if raw.len() > BATCH_BYTES_MAX * 6 + 1024 {
         return Err(invalid());
     }
@@ -567,7 +555,7 @@ impl PendingFile {
             };
             let path = self
                 .source
-                .with_file_name(format!("{stem}-岛仔{suffix}.{}", self.extension));
+                .with_file_name(crate::tr!("{stem}-岛仔{suffix}.{}", "{stem}-Daozai{suffix}.{}"; self.extension));
             if path.symlink_metadata().is_ok() {
                 continue;
             }
@@ -578,7 +566,7 @@ impl PendingFile {
         }
         Err(io::Error::new(
             io::ErrorKind::AlreadyExists,
-            "结果文件名已用完",
+            crate::tr!("结果文件名已用完", "No free file name is left for the result"),
         ))
     }
 }
@@ -595,7 +583,7 @@ fn guard_parents(path: &Path) -> io::Result<Vec<File>> {
     let parts: Vec<_> = path.ancestors().collect();
     let root = parts.last().unwrap().to_string_lossy();
     let root: Vec<_> = root.encode_utf16().chain([0]).collect();
-    let invalid = || io::Error::other("结果只能保存到原文件所在的本地目录");
+    let invalid = || io::Error::other(crate::tr!("结果只能保存到原文件所在的本地目录", "Results can only be saved in the original file's local folder"));
     if !matches!(unsafe { GetDriveTypeW(PCWSTR(root.as_ptr())) }, 2 | 3 | 6) {
         return Err(invalid());
     }

@@ -70,12 +70,12 @@ pub(super) fn strip(c: &Card, step: &mut usize) {
             .hit(x - w / 2., 222., w, 26., ("demo-weather", i))
             .on_hover_cursor(eframe::egui::CursorIcon::PointingHand)
             .on_hover_ui(|ui| {
-                ui.label(format!(
+                ui.label(crate::locale::clock(&format!(
                     "{:02}:{:02}  {}",
                     14 + start / 4,
                     start % 4 * 15,
                     label(i)
-                ));
+                )));
             });
         if i == selected || button.hovered() {
             c.circle(

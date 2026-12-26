@@ -45,7 +45,7 @@ fn plugin_bytes(kind: &str) -> Result<Vec<u8>> {
     fs::File::open(plugins().join(match kind {
         "js" => "countdown.js",
         "wasm" => "countdown.wasm",
-        _ => return Err(fail("未知运行环境")),
+        _ => return Err(fail(crate::tr!("未知运行环境", "Unknown runtime"))),
     }))?
     .take(256 * 1024 + 1)
     .read_to_end(&mut bytes)?;

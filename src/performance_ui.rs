@@ -1672,13 +1672,13 @@ impl App {
         use crate::extras::{setting_row, settings_card, settings_label, settings_segmented};
         use crate::settings_theme::color as theme_color;
         let ctx = ui.ctx().clone();
+        let native_available = crate::performance::NATIVE_CPU_AVAILABLE;
         settings_card(ui, |ui| {
             let before = self.settings.performance_temperature;
-            let native_available = crate::performance::NATIVE_CPU_AVAILABLE;
             let hint = if native_available {
                 crate::tr!("CPU 封装温度可通过 PawnIO 采集，也可读取已运行的 Core Temp。显卡温度取决于驱动支持。", "CPU package temperature is available through PawnIO or a running Core Temp instance. GPU temperature depends on driver support.")
             } else {
-                crate::tr!("CPU 温度需要 Core Temp 在后台运行并能显示温度。若这里显示「—」，请先在 Core Temp 里确认能读到温度，单独以管理员身份运行岛仔不会提供读数。显卡温度取决于驱动支持。", "CPU temperature requires Core Temp to be running and showing a reading. If you see a dash, first check the reading in Core Temp. Running Daozai as administrator alone does not provide a reading. GPU temperature depends on driver support.")
+                crate::tr!("CPU 温度需要 Core Temp 在后台运行并能显示温度。若这里显示「—」，请先在 Core Temp 里确认能读到温度，单独以管理员身份运行岛仔不会提供读数。显卡温度取决于驱动支持。", "Shows CPU and GPU temperature. What each reading needs is listed below.")
             };
             settings_search_focus::row(ui, Target::Temperature, |ui| setting_row(ui, crate::tr!("温度监测", "Temperature monitoring"), hint, &mut self.settings.performance_temperature));
             #[cfg(windows)]
@@ -1710,6 +1710,10 @@ impl App {
                 ctx.request_repaint_of(egui::ViewportId::ROOT);
             }
         });
+        if !native_available {
+            settings_label(ui, crate::tr!("温度与功耗需要什么", "What temperature and power need"));
+            settings_card(ui, |ui| sensor_requirements(ui, &self.performance.latest.gpu_name));
+        }
         settings_label(ui, crate::tr!("常驻显示", "Persistent display"));
         settings_card(ui, |ui| {
             settings_search_focus::row(ui, Target::PerformanceResident, |ui| setting_row(ui, crate::tr!("显示在岛上", "Show on the island"), crate::tr!("点击指标可展开系统性能", "Click a metric to open Performance"), &mut self.settings.show_performance));
@@ -1773,6 +1777,42 @@ impl App {
             });
         });
     }
+}
+
+/// Whether this graphics card can report its power here. Only the NVIDIA driver does so without an extra helper.
+fn gpu_power_note(gpu: &str) -> (&'static str, bool) {
+    if gpu.to_ascii_uppercase().contains("NVIDIA") {
+        (crate::tr!("随 NVIDIA 驱动提供，无需另装程序。", "Comes with the NVIDIA driver. Nothing else to install."), true)
+    } else if gpu.is_empty() {
+        (crate::tr!("需要 NVIDIA 显卡及其驱动。AMD 和 Intel 显卡暂不支持。", "Needs an NVIDIA card with its driver. AMD and Intel graphics aren't supported."), false)
+    } else {
+        (crate::tr!("岛仔只能读取 NVIDIA 显卡的功耗，当前显卡装其他程序也无法显示。", "Daozai can only read this from NVIDIA cards, so installing an app won't add it for yours."), false)
+    }
+}
+
+fn sensor_requirements(ui: &mut egui::Ui, gpu: &str) {
+    use crate::extras::settings_hint;
+    let mut row = |title: &str, state: &str, ready: bool, need: &str, link: Option<(&str, &str)>| {
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new(title).size(13.));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let color = if ready { crate::settings_theme::color(ui.ctx(), Color32::from_rgb(98, 205, 130), Color32::from_rgb(28, 132, 66)) } else { ui.visuals().weak_text_color() };
+                ui.label(egui::RichText::new(state).size(11.5).color(color));
+            });
+        });
+        settings_hint(ui, need);
+        if let Some((text, url)) = link { ui.hyperlink_to(egui::RichText::new(text).size(11.5), url); }
+    };
+    let running = crate::performance::core_temp_running();
+    row(crate::tr!("CPU 温度和功耗", "CPU temperature and power"),
+        if running { crate::tr!("Core Temp 正在运行", "Core Temp is running") } else { crate::tr!("Core Temp 未运行", "Core Temp isn't running") }, running,
+        crate::tr!("安装 Core Temp 并让它在后台运行，岛仔会自动读取。功耗需要 Intel 第二代酷睿及更新的处理器，或 AMD Ryzen 搭配 Core Temp 1.16 及更新版本。",
+            "Install Core Temp and keep it running in the background. Daozai picks it up by itself. Power needs an Intel Core of the 2nd generation or newer, or an AMD Ryzen with Core Temp 1.16 or newer."),
+        Some((crate::tr!("打开 Core Temp 官网", "Open the Core Temp website"), "https://www.alcpu.com/CoreTemp/")));
+    row(crate::tr!("显卡温度", "GPU temperature"), crate::tr!("无需安装", "Nothing to install"), true,
+        crate::tr!("由 Windows 提供，多数显卡驱动都支持。", "Comes from Windows and works with most graphics drivers."), None);
+    let (need, ready) = gpu_power_note(gpu);
+    row(crate::tr!("显卡功耗", "GPU power"), if ready { crate::tr!("无需安装", "Nothing to install") } else if gpu.is_empty() { "" } else { crate::tr!("不可用", "Not available") }, ready, need, None);
 }
 
 fn metric_chip_id(metric: Metric) -> egui::Id {

@@ -142,7 +142,7 @@ impl LocalPlugins {
                 self.cancel_market(&entry.id);
                 self.refresh_page_shortcuts();
                 self.sync_wireless();
-                self.notice = format!("插件已停用，无法保存撤回状态：{error}");
+                self.notice = crate::tr!("插件已停用，无法保存撤回状态：{error}", "The plugin was turned off, but its withdrawn state couldn't be saved: {error}";);
             }
         }
     }
@@ -179,7 +179,7 @@ impl LocalPlugins {
     fn save_favorites(&mut self, favorites: BTreeMap<String, String>) -> Result<()> {
         let contents = serde_json::to_vec(&favorites)?;
         if contents.len() as u64 > FAVORITES_LIMIT {
-            return Err(fail("已达到本机收藏上限"));
+            return Err(fail(crate::tr!("已达到本机收藏上限", "You've reached the favorites limit on this PC")));
         }
         crate::model::atomic_write(&self.dir.join(FAVORITES_FILE), &contents)?;
         self.market_favorites = favorites;
@@ -219,7 +219,7 @@ impl LocalPlugins {
 
     pub(super) fn set_market_catalog(&mut self, path: &Path) -> Result<()> {
         if self.market_busy() {
-            return Err(fail("请等待当前集市操作完成"));
+            return Err(fail(crate::tr!("请等待当前集市操作完成", "Wait for the current market action to finish")));
         }
         let catalog = market::Catalog::open(path)?;
         crate::model::atomic_write(
@@ -233,14 +233,14 @@ impl LocalPlugins {
 
     pub(super) fn refresh_market_catalog(&mut self) -> Result<()> {
         if self.market_busy() {
-            return Err(fail("请等待当前集市操作完成"));
+            return Err(fail(crate::tr!("请等待当前集市操作完成", "Wait for the current market action to finish")));
         }
         let path = self
             .market_catalog
             .as_ref()
             .map(|catalog| catalog.path.clone())
             .or_else(|| self.saved_market_path())
-            .ok_or_else(|| fail("请先选择测试集市目录"))?;
+            .ok_or_else(|| fail(crate::tr!("请先选择测试集市目录", "Choose a test market list first")))?;
         let catalog = market::Catalog::open(&path)?;
         self.apply_market_revocations(&catalog);
         self.market_catalog = Some(Arc::new(catalog));
@@ -504,30 +504,30 @@ impl LocalPlugins {
 
     pub(super) fn market_action(&mut self, official: bool, id: &str) -> Result<()> {
         if self.market_busy() {
-            return Err(fail("请等待当前集市操作完成"));
+            return Err(fail(crate::tr!("请等待当前集市操作完成", "Wait for the current market action to finish")));
         }
         let catalog = self
             .market_catalog(official)
-            .ok_or_else(|| fail("集市目录尚未加载"))?;
+            .ok_or_else(|| fail(crate::tr!("集市目录尚未加载", "The market list hasn't loaded yet")))?;
         let entry = catalog
             .entries
             .iter()
             .find(|entry| entry.id == id)
-            .ok_or_else(|| fail("集市没有这个插件"))?;
+            .ok_or_else(|| fail(crate::tr!("集市没有这个插件", "The market doesn't have this plugin")))?;
         let update = match self.market_status(&catalog, entry) {
             MarketStatus::Install => false,
             MarketStatus::Update => true,
             MarketStatus::Installed | MarketStatus::Unavailable => {
-                return Err(fail("集市没有更高版本"));
+                return Err(fail(crate::tr!("集市没有更高版本", "The market has no newer version")));
             }
-            MarketStatus::OtherSource => return Err(fail("请从原来源管理这个插件")),
-            MarketStatus::Revoked => return Err(fail("此插件版本已撤回")),
+            MarketStatus::OtherSource => return Err(fail(crate::tr!("请从原来源管理这个插件", "Manage this plugin from where it was installed"))),
+            MarketStatus::Revoked => return Err(fail(crate::tr!("此插件版本已撤回", "This plugin version was withdrawn"))),
         };
         let record = if let Some(record) = self.records.get(id) {
             record.clone()
         } else {
             if self.unreadable_record(id) {
-                return Err(fail("已有无法读取的插件记录"));
+                return Err(fail(crate::tr!("已有无法读取的插件记录", "There is an unreadable record for this plugin")));
             }
             Record {
                 origin: catalog.path.clone(),
@@ -602,12 +602,12 @@ impl LocalPlugins {
         let (verified_version, result) = job
             .result
             .join()
-            .unwrap_or_else(|_| (None, Err("集市校验线程退出".into())));
+            .unwrap_or_else(|_| (None, Err(crate::tr!("集市校验线程退出", "The market check stopped unexpectedly").into())));
         if let Some(version) = verified_version {
             self.market_metrics.record_download(&job.id, version);
         }
         if job.cancelled {
-            self.notice = "插件状态已变化，请重新操作".into();
+            self.notice = crate::tr!("插件状态已变化，请重新操作", "The plugin's state changed. Please try again").into();
             return;
         }
         match result {
@@ -637,7 +637,7 @@ impl LocalPlugins {
                     entry.id == id && entry.revokes(version)
                 })
             }) {
-                return Err("此插件版本已撤回".into());
+                return Err(crate::tr!("此插件版本已撤回", "This plugin version was withdrawn").into());
             }
             // 撤回后更新时，等待用户重新启用材质。
             #[cfg(feature = "sdk-material")]
@@ -667,10 +667,10 @@ impl LocalPlugins {
             Ok(())
         });
         self.notice = match result {
-            Ok(()) if update => "已更新，设置和数据已保留".into(),
-            Ok(()) => "已安装。启用后开始运行".into(),
-            Err(error) if update => format!("更新失败，原版本仍可用。{error}"),
-            Err(error) => format!("安装失败。{error}"),
+            Ok(()) if update => crate::tr!("已更新，设置和数据已保留", "Updated. Your settings and data were kept").into(),
+            Ok(()) => crate::tr!("已安装。启用后开始运行", "Installed. Turn it on to start using it").into(),
+            Err(error) if update => crate::tr!("更新失败，原版本仍可用。{error}", "Update failed. The old version still works. {error}";),
+            Err(error) => crate::tr!("安装失败。{error}", "Installation failed. {error}";),
         };
     }
 }
@@ -729,7 +729,7 @@ impl OfficialMarket {
             let job = self.sync_job.take().unwrap();
             match job
                 .join()
-                .unwrap_or_else(|_| Err("同步集市时出现错误".into()))
+                .unwrap_or_else(|_| Err(crate::tr!("同步集市时出现错误", "Something went wrong while syncing the market").into()))
             {
                 Ok(catalog) => {
                     self.images.retain(|key, _| catalog.has_image(key));
@@ -766,7 +766,7 @@ fn cached_official_image(
             // Windows canonical paths use a verbatim prefix. Normalize the parent only,
             // leaving the file itself for open_plain_file to validate.
             let file_path = path.parent()?.canonicalize().ok()?.join(path.file_name()?);
-            let file = super::cover::open_plain_file(&file_path, "集市图片缓存不是普通文件").ok()?;
+            let file = super::cover::open_plain_file(&file_path, crate::tr!("集市图片缓存不是普通文件", "The market image cache isn't a regular file")).ok()?;
             let mut bytes = Vec::new();
             file.take(super::cover::COVER_LIMIT + 2).read_to_end(&mut bytes).ok()?;
             let is_material = match bytes.pop()? {
@@ -987,7 +987,7 @@ fn prepare_record_with_file_review(
                 .any(|capability| !manifest.capabilities.contains(capability)
                     && !(input_relocation && matches!(capability.as_str(), "status.page" | "status.canvas")))
         {
-            return Err(fail("新版本与已安装版本的能力、权限或数据格式不兼容"));
+            return Err(fail(crate::tr!("新版本与已安装版本的能力、权限或数据格式不兼容", "The new version's capabilities, permissions or data format aren't compatible with the installed one")));
         }
         if !old.settings.iter().all(|previous| {
             manifest
@@ -995,7 +995,7 @@ fn prepare_record_with_file_review(
                 .iter()
                 .any(|field| field.key == previous.key && field.kind == previous.kind)
         }) {
-            return Err(fail("新版本删除或更改了已设置的字段类型"));
+            return Err(fail(crate::tr!("新版本删除或更改了已设置的字段类型", "The new version removed or changed the type of a setting you've used")));
         }
     }
     let values = package.settings_values(&record.values);
@@ -1004,7 +1004,7 @@ fn prepare_record_with_file_review(
         .iter()
         .any(|(key, value)| values.get(key) != Some(value))
     {
-        return Err(fail("新版本与已保存的设置不兼容"));
+        return Err(fail(crate::tr!("新版本与已保存的设置不兼容", "The new version isn't compatible with your saved settings")));
     }
     if manifest.runtime == "js" {
         package.render(
