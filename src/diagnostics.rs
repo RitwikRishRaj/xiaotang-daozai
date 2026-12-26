@@ -321,16 +321,17 @@ mod tests {
     fn present_failure_records_only_the_error_category_and_actual_graphics_device() {
         let location = r"cargo\registry\src\wgpu-24.0.5\src\backend\wgpu_core.rs:3494:38";
         let graphics = "渲染器：Test GPU\n图形后端：Vulkan\n";
+        // The program itself always writes English here; only the library tests switch language.
         for (cause, expected) in [
-            ("Parent device is lost", "图形设备丢失"),
-            ("Not enough memory left.", "图形内存不足"),
-            ("Surface is not configured for presentation", "呈现表面尚未配置"),
-            ("Device with 'unknown sensitive value' label is invalid.", "图形设备已失效"),
-            ("Surface is invalid", "呈现表面无效"),
-            ("Surface image is already acquired", "呈现图像已获取"),
-            ("Creation of a resource failed for a reason other than running out of memory.", "图形资源创建失败"),
-            ("Texture has been destroyed", "呈现纹理已销毁"),
-            ("unknown sensitive value", "未识别的呈现错误"),
+            ("Parent device is lost", "Graphics device lost"),
+            ("Not enough memory left.", "Out of graphics memory"),
+            ("Surface is not configured for presentation", "Presentation surface not configured"),
+            ("Device with 'unknown sensitive value' label is invalid.", "Graphics device no longer valid"),
+            ("Surface is invalid", "Invalid presentation surface"),
+            ("Surface image is already acquired", "Presentation image already acquired"),
+            ("Creation of a resource failed for a reason other than running out of memory.", "Graphics resource creation failed"),
+            ("Texture has been destroyed", "Presentation texture destroyed"),
+            ("unknown sensitive value", "Unknown presentation error"),
         ] {
             let message = format!("Error in Surface::present: Validation Error\n\nCaused by:\n  {cause}\n");
             let details = panic_details(location, &message, graphics, "stack");
@@ -342,7 +343,7 @@ mod tests {
             ("src/main.rs:1:1", "Error in Surface::present: unknown sensitive value"),
         ] {
             assert_eq!(panic_details(source, message, graphics, "stack"),
-                format!("代码位置：{source}\n调用栈：\nstack"));
+                format!("Code location: {source}\nBacktrace:\nstack"));
         }
     }
 
@@ -369,9 +370,9 @@ mod tests {
         let attempt = |started| restart_and_record(&dir, "程序异常", 10_000, std::time::Duration::from_secs(60), || started);
         assert!(!attempt(false));
         let failed = std::fs::read_to_string(&log).unwrap();
-        assert!(failed.contains("自动重启失败") && !failed.contains("已自动重启"));
+        assert!(failed.contains("automatic restart failed") && !failed.contains("restarted automatically"));
         assert!(attempt(true));
-        assert!(std::fs::read_to_string(&log).unwrap().lines().last().unwrap().contains("已自动重启"));
+        assert!(std::fs::read_to_string(&log).unwrap().lines().last().unwrap().contains("restarted automatically"));
         std::fs::remove_file(log).unwrap();
         std::fs::remove_dir(dir).unwrap();
     }
@@ -395,7 +396,7 @@ mod tests {
         std::fs::write(&path, b"test").unwrap();
         let text = message(&path, "启动失败", "OpenGL 初始化失败");
         assert!(text.contains("OpenGL 初始化失败"));
-        assert!(text.contains("日志无法保存"));
+        assert!(text.contains("Couldn't save the log"));
         std::fs::remove_file(path).unwrap();
     }
 }

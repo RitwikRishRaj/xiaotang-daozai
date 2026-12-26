@@ -582,7 +582,8 @@ impl App {
     pub(crate) fn health_tabs(&mut self, c: &Card, x: f32, sv: f32) {
         let accent_now = mix(theme::BLUE, theme::SIT_GREEN, sv);
         let wa = c.text(x, 25.0, crate::tr!("健康", "Health"), size::TITLE, W::Bold, theme::WHITE, H::Left);
-        let wb = c.text(x + wa + 1.5, 25.0, crate::tr!("提醒", " reminders"), size::TITLE, W::Bold, accent_now, H::Left);
+        // English: "Health" alone, or the switch would cover the date.
+        let wb = c.text(x + wa + 1.5, 25.0, crate::tr!("提醒", ""), size::TITLE, W::Bold, accent_now, H::Left);
         let x0 = x + wa + 1.5 + wb + 7.0;
         let (w, y, h) = (22.0, 11.0, 16.0);
         c.fill(x0, y, w * 2.0 + 3.0, h, h / 2.0, Color32::from_rgb(30, 30, 33));

@@ -1188,3 +1188,33 @@ fn input_hints_stay_readable_in_every_skin() {
     }
     assert!(failed.is_empty(), "看不清：{failed:#?}");
 }
+
+#[test]
+#[ignore = "exports the English Workbench for a visual check; set DAOZAI_OFFICE_PREVIEW_DIR"]
+fn english_workbench_gallery() {
+    let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut h = office();
+    crate::locale::set(crate::locale::Language::English);
+    h.app.settings.clipboard_history = true;
+    h.app.todos.items = vec![todo("Submit quarterly budget", Some("2026-10-28 11:30")), todo("Reply to Priya about the contract", Some("2026-10-27 17:00")), todo("Book Friday's meeting room", None)];
+    h.app.calendar.local = vec![event("Stand-up", TODAY, "09:00", "09:15", None), event("Product review", TODAY, "09:30", "10:15", Some("https://meet.google.com/abc-defg-hij")),
+        event("Sprint planning", TODAY, "10:20", "11:00", Some("https://zoom.us/j/123456789")), event("Design sync", "2026-10-29", "10:00", "10:30", None)];
+    open(&mut h);
+    for tab in [Tab::Today, Tab::Tasks, Tab::Calendar, Tab::Shelf, Tab::Clips] {
+        h.app.office.tab = tab;
+        settle(&mut h);
+        shot(&mut h, &format!("en-{tab:?}"), "09:41");
+    }
+    h.app.office_quick();
+    h.app.office.query = "Send weekly report tomorrow 3pm".into();
+    settle(&mut h);
+    shot(&mut h, "en-quick-add", "09:41");
+    h.app.cancel_edit();
+    h.app.office.query.clear();
+    for (view, name) in [(View::Wrap, "en-wrap"), (View::Recap, "en-recap")] {
+        h.app.office.view = Some(view);
+        settle(&mut h);
+        shot(&mut h, name, "17:58");
+    }
+    crate::locale::set(crate::locale::Language::Chinese);
+}

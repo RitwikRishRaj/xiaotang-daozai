@@ -99,3 +99,22 @@ fn english_task_repeat_week_starts_on_sunday_and_fits() {
     assert_eq!(h.app.task_dialog.as_ref().unwrap().repeat, 1 << 6, "the first chip is Sunday");
     crate::locale::set(crate::locale::Language::Chinese);
 }
+
+#[test]
+#[ignore = "exports the English island pages for a visual check; set DAOZAI_FEATURE_PREVIEW_DIR"]
+fn english_pages_gallery() {
+    let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let dest = std::path::PathBuf::from(std::env::var_os("DAOZAI_FEATURE_PREVIEW_DIR").unwrap());
+    std::fs::create_dir_all(&dest).unwrap();
+    let mut h = H::new();
+    crate::locale::set(crate::locale::Language::English);
+    let mut raster = feature_raster();
+    h.app.todos.items.push(crate::model::TodoItem {text: "Dinner with friends".into(), due: Some("2026-11-04 18:30".into()), ..Default::default()});
+    for page in 0..crate::app::PAGE_NAMES.len() {
+        if page == crate::app::OFFICE_PAGE {continue;}
+        h.app.set_page_visible(page, true);
+        h.app.show_page(page);
+        shoot_feature(&mut h, &mut raster, &dest, &format!("en-page-{page:02}"), 60, Some(H::local(180.0, 80.0)), "2026-11-04");
+    }
+    crate::locale::set(crate::locale::Language::Chinese);
+}

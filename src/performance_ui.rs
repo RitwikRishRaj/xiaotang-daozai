@@ -1002,7 +1002,7 @@ impl App {
         let vram = if integrated { r.shared_memory } else { r.video_memory };
         let rows = [
             (crate::tr!("逻辑处理器", "Logical CPUs"), if r.cores.is_empty() { "—".to_string() } else { r.cores.len().to_string() }),
-            (if integrated { crate::tr!("共享显存", "Shared GPU memory") } else { crate::tr!("专用显存", "Dedicated GPU memory") }, capacity(vram)),
+            (if integrated { crate::tr!("共享显存", "Shared VRAM") } else { crate::tr!("专用显存", "VRAM") }, capacity(vram)),
             (crate::tr!("可用", "Available"), r.memory.map_or_else(|| "—".into(), |_| bytes(total.saturating_sub(used)))),
         ];
         for (i, view) in [View::Cpu, View::Gpu, View::Memory].into_iter().enumerate() {
