@@ -2026,7 +2026,7 @@ impl RendererWatch {
         if !self.monitor_mismatch(island,owns_display,other_adapter)
             || !diagnostics::display_adapter_restart_allowed() {return None;}
         self.done=true;
-        Some(daozai::tr!("岛所在的屏幕改由另一块显卡驱动（当前 {}），重启以换用该显卡", "the island's screen moved to another graphics card (now using {})",state.adapter.get_info().name))
+        Some(daozai::tr!("岛所在的屏幕改由另一块显卡驱动（当前 {}），重启以换用该显卡", "the island's screen moved to another graphics card (now using {})";state.adapter.get_info().name))
     }
 }
 
