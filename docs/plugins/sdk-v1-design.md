@@ -32,6 +32,7 @@ function refresh({ settings, today }) {
 | 岛上常驻位 · 实验 | 声明 `island.pinned`，通过 `refresh` 返回 `pinned:{text:"今日金价",value:"850 元/克",icon:"coin"}` | 收起的岛，由用户选择并排序 |
 | 结构化状态卡和独立详情页 · 测试版 | 清单使用 `"owner":"status"` 和 `"capabilities":["status.page","timer"]`，`refresh` 返回 `status`。可用 `statusLayout` 选择组件、排序和样式。 | 在岛上翻页查看，在「设置 → 页面管理 → 状态详情」单独启停 |
 | [邮箱视图扩展](mail-view.md) · 测试版 | 声明无脚本、无权限的 mail.view 资源包，扩展原生邮箱的多账号视图。 | 启用后在原生邮箱页使用，不注册独立状态页 |
+| [原生无线设备来源](wireless-source.md) · 宿主扩展待上游合入 | 声明 `owner:"wireless"`、`wireless.devices` 及用户授权的单一 file / loopback 来源，返回有界 `wireless` 数组 | 原生无线设备列表、详情、提醒及常驻选择。官方 v0.6.71 尚不支持此能力，需匹配的扩展宿主 |
 | 状态页组件与主题令牌 · 实验 | 在状态页布局中添加列表、迷你折线、多行说明和标签，可设强调色、强调程度及岛仔内置图标 | 在状态详情页查看 |
 | 自绘画布 · 实验 | 同时声明 `status.page` 和 `status.canvas`，脚本返回画布的图元与样式 | 可填满状态详情页或与标准组件混排 |
 | 实时状态组件与敏感值 · 实验 | 布局选择 `counter`、`clock`、`countdown`，由岛仔计算实时读数。金额等数据须标记 `sensitive:true`。 | 在状态详情页查看，点击暂时显示敏感值 |
@@ -182,6 +183,7 @@ JS 卡片可用空权限，或申请一个本地只读数据源。材质插件�
 待办、日程、额度来源和状态详情插件可以申请一类数据源。在「设置 → 插件 → 已安装」授权所选文件、本机 HTTP 地址或清单声明的 HTTPS 来源。授权可随时撤销，卸载会清除授权。
 
 - `file` 读取系统选择器选中的一个 UTF-8 文件，拒绝网络盘、目录和重解析路径。数据文件可以在原路径更新。
+- 支持手动录入的状态页可以同时声明 `"sourceFileOptional": true` 和 `"permissions": {"source.read": "file"}`。未选文件和文件读取失败时，`refresh` 分别收到 `source.status` 为 `unconfigured` 和 `offline`，都可以显示已保存的内容。如果集市更新只新增这一项权限，用户先确认升级，之后可在插件设置中选择具体文件。
 - `loopback` 对用户确认的完整地址做 GET，例如 `http://127.0.0.1:8080/status`。支持 `127.0.0.1`、`[::1]` 和 `localhost`，直接连接回环地址，设置 2 秒请求预算，拒绝重定向、URL 账号密码和非回环地址。
 - 清单可用 `"loopbackDefaultUrl":"http://127.0.0.1:39778/status"` 预填回环授权地址。用户可改端口和路径，保存授权后才开始读取。
 - `file` 和 `loopback` 的读取上限均为 128 KiB。
@@ -278,7 +280,7 @@ function refresh({ source }) {
 }
 ```
 
-- `windows` 可提供 1 至 3 项，每项填写 `label`。剩余百分比用 `remaining_pct`（0 至 100），剩余数量用 `remaining` 和 `unit`，已用数量或费用用 `used` 和 `unit`。三种写法每项选一种。`remaining` 和 `used` 均为非负数，可另填正数 `limit`。实际用量可以超过限额。
+- `windows` 可提供 1 至 4 项，每项填写 `label`。剩余百分比用 `remaining_pct`（0 至 100），剩余数量用 `remaining` 和 `unit`，已用数量或费用用 `used` 和 `unit`。三种写法每项选一种。`remaining` 和 `used` 均为非负数，可另填正数 `limit`。实际用量可以超过限额。需要兼容旧版宿主时，可通过 `input.quota_max_windows ?? 3` 选择返回条数。
 - 每项可填 `period_secs` 和 `reset_at`，分别是周期秒数和重置 Unix 时间戳。整份额度可选 `expires_at`，用于显示到期 Unix 时间戳。到期与重置各自独立。
 - 可返回 `quota: null` 撤下当前读数。申请取数权限的插件，在未授权或读取失败时由宿主管理撤下；其他来源的数据和选中设置可继续使用。暂停额度页或停用插件时，该来源会撤下。面板手动刷新会同时触发已启用的额度插件。
 - 额度输出保留在本次运行中。若插件声明了 `storage`，脚本可额外返回自己的私有存储。打包校验时源状态为 `unconfigured`，入口应能处理该状态。
@@ -420,7 +422,7 @@ function refresh() {
 
 内置图标节点写作 `{"icon":"heart","rect":[0,0,22,22]}`，图标名与列表设置的 `icon` 子项一致，可以指定填充和描边样式。
 
-常驻小画布同时需要 `island.pinned` 和 `status.canvas`，返回 `{"pinned":{"canvas":{"width":126,"nodes":[…]}}}`。高度固定为 22，宽度为 1–156，最多 60 个节点。每张画布可设置 `fit_width: true`，按节点的实际宽度收紧常驻位，以 `width` 为上限。固定图表可以沿用指定宽度。横向滚动给单行 `text` 节点传入完整文字并配置 `max_width` 与 `loop.kind:"flow"`，宿主在文字溢出时裁剪并滚动。画布数组每 8 秒轮换，每张画布再次出现时接着上次的滚动进度。[常驻画布样例](../../spike/examples/canvas-pinned-demo/plugin.json)
+状态页插件需声明 `island.pinned` 和 `status.canvas` 才能返回常驻小画布。纯常驻插件用 `owner:"pages"` 和 `island.pinned` 即可。两类都返回 `{"pinned":{"canvas":{"width":126,"nodes":[…]}}}`。高度默认 22，可显式指定 `height` 从 22 到 `input.pinned_canvas_max_height`，当前上限为 28。兼容旧版宿主时用 `input.pinned_canvas_max_height ?? 22`。宽度为 1–156，最多 60 个节点。每张画布可设置 `fit_width: true`，按节点的实际宽度收紧常驻位，以 `width` 为上限。固定图表可以沿用指定宽度。横向滚动给单行 `text` 节点传入完整文字并配置 `max_width` 与 `loop.kind:"flow"`，宿主在文字溢出时裁剪并滚动。画布数组每 8 秒轮换，每张画布再次出现时接着上次的滚动进度。[常驻画布样例](../../spike/examples/canvas-pinned-demo/plugin.json)
 
 收到 `input.supports_pinned_side_canvas === true` 时，可在 `pinned.canvas` 之外提供单张 `pinned.side_canvas`。左右停靠时使用这张画布，上下停靠和旧版本宿主继续使用 `pinned.canvas`。侧边画布尺寸和节点限制与常驻小画布相同，建议宽度为 32，适配收起的侧边栏。
 
@@ -497,6 +499,8 @@ version 是插件版本，api 是需要的接口主版本，dataVersion 是存�
 `switch` 保存为 `"true"` 或 `"false"`。`choice` 声明 2 至 6 个 `{value,label}`，保存所选 value。`number` 声明 min、max、step，可加 unit、precision。`time` 使用 24 小时制 `HH:MM`。`weekdays` 使用逗号分隔的 1 至 7，从星期一开始。空字符串表示未选择星期。
 
 `text` 可声明 `multiline: true`。输入框随内容长高，最多显示 6 行，超出可滚动。Enter 换行，Ctrl+Enter 保存设置。
+
+`text` 不能为空，最多 80 个字符。`date` 按 `2026-01-01` 填写，`time` 按 `08:30` 填写。保存时宿主要求每个设置都符合这些规则；保存失败会在对应设置下方标出原因并滚动到该处，提示里带上设置的名称；`list` 会额外指出第几行的哪个子设置。第三方插件的列表每行显示「第 N 行」和行内第一个文字值，方便定位。
 
 `timezone` 设置用中文城市名、国家或地区名、IANA 时区代码搜索，例如「纽约」「美国」「America/New_York」。保存 IANA 时区名，例如 `America/New_York`。城市与地区数据沿用 Unicode CLDR 的中文名称和 IANA 时区数据库。
 
@@ -634,11 +638,17 @@ Windows 独立状态页声明 `action`、`"permissions":{"source.write":"https"}
 
 #### 本机应用
 
-Windows 独立状态页同时声明 `action` 和 `apps.launch`。用户在插件所属设置页添加本机 EXE，或指向本机 EXE 且没有启动参数的快捷方式。每个插件最多授权 8 个应用。脚本从 `input.localApps` 得到 `[{id,name,image}]`，其中 `image` 可直接作为状态页画布的图标引用。点击动作可返回 `{launchApp:id}`。路径、命令行和选择器由宿主管理，撤销授权或更新插件后需重新选择。用户填写的 HTTPS 链接可使用 `browser.open`，由岛仔确认目标后交给默认浏览器。
+当 `supportsCanvasReorder` 为真，独立状态画布可在带稳定 ID 和 `clip` 的顶层分组声明 `hit: {reorder: {click: "open-item"}}`。`click` 是可选的点按动作。长按拖动时由宿主绘制抓起和让位，松手后脚本收到 `input.action.id === "reorder"` 和 `input.action.interaction` 中的 `outcome: "reorder"`、`from`、`to`。两者是移出分组和放置槽位的 ID。脚本可以返回重新排序的画布和存储。
+
+Windows 独立状态页同时声明 `action` 和 `apps.launch`。用户可将本机 EXE 或指向本机 EXE 且没有启动参数的快捷方式拖入当前选中的插件页（收起时拖入也会展开），也可在插件所属设置页添加。需要先到桌面拿快捷方式时，可以点击岛上的图钉保持展开。拖入时由宿主登记，用户点击图标后才启动。每个插件最多授权 24 个应用。脚本可用 `supportsAppDrop` 判断宿主是否支持直接拖入，用 `localAppsLimit` 获取上限，并从 `input.localApps` 得到 `[{id,name,image}]`，其中 `image` 可直接作为状态页画布的图标引用。点击动作可返回 `{launchApp:id}`。若 `supportsAppRemoval` 为真，点击动作或刷新可返回 `{removeLocalApps:[id]}` 撤销本插件的授权并释放名额。撤销与本次脚本存储一并保存，不影响磁盘上的应用或快捷方式。路径、命令行和选择器由宿主管理，撤销授权或更新插件后需重新选择。用户填写的 HTTPS 链接可使用 `browser.open`，由岛仔确认目标后交给默认浏览器。
+
+`appearance.christmas` 仅供内置的圣诞桌面插件声明。脚本使用状态页和设置，桌面渲染器由岛仔随插件启停，岛体积雪由岛仔绘制。
 
 #### 读取内置 AI 额度
 
 独立状态页声明 `quota.read` 后，用户可以在插件设置里逐个授权 AI 额度账号。只有获授权的账号会出现在 `input.quotaAccounts`。每项包括 `name`、`provider`、`snapshot`、`stale` 和 `reason`，未获授权时列表为空。快照包括宿主已有的 `plan`、`windows`、`extra`、`at` 和可选的中转额度明细 `relay`。`reason` 可为 `paused`、`stale`、`pending`、`unavailable` 或 `null`。`quota.read` 只读取现有快照，插件权限不包含刷新账号或读取凭据。
+
+Antigravity 快照可附带 `snapshot.groups`，共最多 32 个额度项。每组含 `id`、`name` 和 `windows`。内置组 ID 为 `gemini`、`third_party` 和 `argon`。其他组的 ID 和名称采用 CLI 提供的值，缺省为 `null`。每项含额度项 `id`、展示用 `label`、周期秒数 `seconds`、Unix 重置时间 `reset`、剩余比例 `remaining_pct`（0–100）、剩余数量 `remaining_amount` 和 `disabled`。额度项 ID 沿用 CLI 标识，其中旧版的 `gemini-argon-wtu-weekly` 统一为 `gemini-argon-weekly`。两个剩余值都为 `null` 时，按 `disabled` 区分已停用与不可用。
 
 #### 浏览器打开授权
 
@@ -661,7 +671,16 @@ Windows 独立状态页同时声明 `action` 和 `apps.launch`。用户在插件
 - **DeepSeek Harness**。通过本机通知来源接入，支持完成提醒、状态卡、审批和答题。[DeepSeek Harness 接入说明](deepseek-harness.md)
 - **图片拖放**。将 `fileDrop` 写为 `{mode:"image",extensions:["png","jpg","jpeg","webp"]}`。每项输入为 `{name,width,height,format}`。脚本可返回 `{files:[{source:0,format:"jpeg",maxSide:1600,quality:82}]}`，由岛仔等比缩小、转码并在用户确认后另存。可输出 `png`、`jpeg` 或无损 `webp`。`quality` 仅适用于 JPEG，范围 1 至 100，默认 82。输入支持最多 8 张静态图片，单张 8 MiB，最长边 8192 像素，每张最多 16,777,216 像素。单批输入和输出各最多 24 MiB。[图片压缩与转码样例](../../spike/examples/image-file-drop/plugin.json)
 
-声明 `notice` 后，三个脚本入口都可返回 `notice:{id, title, body?, icon?}`。`icon` 使用画布内置图标名称，例如 `star`，省略时沿用来源名称生成的图标。ID 为 1 至 128 字，标题为 1 至 40 字，正文可省略，超过 120 字时按 Unicode 字符截取前 120 字，其余状态和存储照常更新。每个插件同一 ID 只显示一次，60 秒内最多发出一条。提醒显示和正文遵循岛仔现有的通知开关。
+声明 `notice` 后，三个脚本入口都可返回 `notice:{id, title, body?, icon?, openPage?}`。`icon` 使用画布内置图标名称，例如 `star`，省略时沿用来源名称生成的图标。ID 为 1 至 128 字，标题为 1 至 40 字，正文可省略，超过 120 字时按 Unicode 字符截取前 120 字，其余状态和存储照常更新。每个插件同一 ID 只显示一次，60 秒内最多发出一条。提醒显示和正文遵循岛仔现有的通知开关。
+
+同时声明 `notice` 和 `status.page` 的插件可在 `input.supports_notice_open_page === true` 时给单条提醒添加 `openPage: true`。旧版宿主不认识 `openPage`，未检测到支持时请省略该字段，传 `false` 也会校验失败。
+
+```js
+const notice = { id: "shift-end", title: "下班提醒", body: "请选择今天的下班时间" };
+if (input.supports_notice_open_page === true) notice.openPage = true;
+```
+
+开启正文预览且提醒有正文时，点击横幅上的“打开插件”会进入来源插件当前启用的状态页。此操作只切换页面，不触发脚本动作、提交表单或打开链接。省略字段时沿用详情卡。关闭预览、页面不可用、锁屏、录屏或全屏隐藏时不能跳转。
 
 三个脚本入口共用每插件单次运行的限制，以及 30 ms、4 MiB 和 16 KiB 的展示输出上限，包含画布时展示上限为 64 KiB。可在本地试装[便签样例](../../spike/examples/sticky-notes/plugin.json)。
 
@@ -683,7 +702,7 @@ Windows 独立状态页同时声明 `action` 和 `apps.launch`。用户在插件
 
 接收器表的 `api_version: 1` 接受 `vid`、`pid` 和 `name`。`api_version: 2` 的每条记录还可声明 `battery_protocol`，取值为[本体已注册的电量读取器](../../src/bt/compat.rs)。支持版本 2 的宿主遇到尚未内置的协议时仍识别接收器，电量显示为未知。旧格式仍可安装。插件清单的 `api` 和 `dataVersion` 均为 `1`。
 
-「设备兼容 → 电量增强」开启后由岛仔校验并启动 HaloBattery 采集组件，关闭后停止采集。自 0.6.72 起，正式包内置采集组件，启用后可离线加载，仍可检查组件更新。兼容包继续独立分发接收器识别表。
+「设备兼容 → 电量增强」开启后由岛仔校验并启动 HaloBattery 采集组件，关闭后停止采集。首次启用且没有可复用的本地组件时从 Gitee 下载。升级时优先校验并迁移已安装的独立组件或 0.6.72 至 0.6.77 的旧版缓存。已安装组件可离线使用，独立更新后可回退，关闭后可卸载。兼容包继续独立分发接收器识别表。
 
 索尼 INZONE H9 使用接收器的 COM 接口。大疆 Mic Mini 2 需要接收器的 USB 接口 6 已绑定 WinUSB。采集组件按 Windows USB 物理实例绑定两个接口，和 HID 使用同一套岛仔通信格式。
 

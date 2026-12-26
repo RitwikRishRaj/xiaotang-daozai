@@ -15,7 +15,13 @@ const MAX_READS: usize = 4;
 const POLL_INTERVAL: Duration = Duration::from_secs(60);
 const RETRY_INTERVAL: Duration = Duration::from_secs(20);
 
-type Read = fn(&str, BatteryProtocol) -> Option<(u8, Option<bool>)>;
+type Read = fn(&str, BatteryProtocol) -> usb_battery_protocols::NativeRead;
+
+#[derive(Default)]
+struct TargetUpdate {
+    reading: Option<BatteryReading>,
+    device_name: Option<&'static str>,
+}
 
 // 页面启停也不能让同一个物理实例同时收发两组请求。
 static ACTIVE_READS: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
@@ -51,14 +57,14 @@ impl Drop for ReadSlot {
     }
 }
 
-/// Only classify protocols that identify a device class. Generic/shared
-/// receiver protocols are not proof of what is paired to the dongle.
+/// 只有能确认设备类型的协议才提供图标。
 fn native_icon_kind(protocol: BatteryProtocol, id: &str) -> Option<DeviceKind> {
     use BatteryProtocol::*;
     match protocol {
-        CompXKeyboard => Some(DeviceKind::Keyboard),
+        CompXKeyboard | VgnV98Pro => Some(DeviceKind::Keyboard),
         Haute4ds => Some(DeviceKind::Gamepad),
-        InphicIn10 | EndgameXm2we | MouseFeature83 | Vaxee4k | MchoseM7Ultra | MchoseA5ProMax => {
+        InphicIn10 | InphicOm6239 | EndgameXm2we | MouseFeature83 | Vaxee4k | MchoseM7Ultra | MchoseA5ProMax
+        | AlienwareAw610m => {
             Some(DeviceKind::Mouse)
         }
         HyperXCloudIiCore | HyperXCloudIiiS | HyperXCloudAlpha2 | SteelSeriesNova7 | SteelSeriesNovaElite => {
@@ -75,8 +81,9 @@ fn native_icon_kind(protocol: BatteryProtocol, id: &str) -> Option<DeviceKind> {
 struct Target {
     protocol: BatteryProtocol,
     next_read: Instant,
-    task: Option<Receiver<Option<BatteryReading>>>,
+    task: Option<Receiver<TargetUpdate>>,
     reading: Option<BatteryReading>,
+    device_name: Option<&'static str>,
 }
 
 impl Target {
@@ -86,24 +93,28 @@ impl Target {
             next_read: now,
             task: None,
             reading: None,
+            device_name: None,
         }
     }
 
     fn collect(&mut self, now: Instant) {
         let Some(task) = &self.task else { return };
         let result = match task.try_recv() {
-            Ok(reading) => reading,
+            Ok(update) => update,
             Err(TryRecvError::Empty) => return,
-            Err(TryRecvError::Disconnected) => None,
+            Err(TryRecvError::Disconnected) => TargetUpdate::default(),
         };
         self.task = None;
         self.next_read = now
-            + if result.is_some() {
+            + if result.reading.is_some() {
                 POLL_INTERVAL
             } else {
                 RETRY_INTERVAL
             };
-        self.reading = result;
+        self.reading = result.reading;
+        if result.device_name.is_some() {
+            self.device_name = result.device_name;
+        }
     }
 }
 
@@ -140,6 +151,8 @@ impl Poller {
             let protocol = if hardware == "VID_054C&PID_0CE6" {
                 // 枚举已校验过该物理实例是 Haute 4DS，原装有线手柄不会进入此处。
                 Some(BatteryProtocol::Haute4ds)
+            } else if hardware == "VID_320F&PID_5088" && device.name == super::receivers::V98_PRO_RECEIVER {
+                Some(BatteryProtocol::VgnV98Pro)
             } else {
                 builtin_receivers()
                     .battery_protocol(hardware)
@@ -156,6 +169,16 @@ impl Poller {
                 .unwrap_or_else(|| Target::new(protocol, now));
             self.targets.insert(device.id.clone(), target);
         }
+    }
+
+    pub(super) fn refresh(&mut self, now: Instant) {
+        for target in self.targets.values_mut() {
+            target.next_read = now;
+        }
+    }
+
+    pub(super) fn protocol(&self, id: &str) -> Option<BatteryProtocol> {
+        self.targets.get(id).map(|target| target.protocol)
     }
 
     pub(super) fn target_ids(&self) -> impl Iterator<Item = &str> {
@@ -177,6 +200,9 @@ impl Poller {
         for device in devices {
             if let Some(target) = self.targets.get_mut(&device.id) {
                 target.collect(now);
+                if let Some(name) = target.device_name {
+                    device.name = name.into();
+                }
                 device.reading = target
                     .reading
                     .as_ref()
@@ -184,9 +210,8 @@ impl Poller {
                     .cloned();
                 device.battery = device.reading.as_ref().map(|reading| reading.percent);
                 device.receiver_icon_kind = device
-                    .reading
-                    .as_ref()
-                    .and_then(|_| native_icon_kind(target.protocol, &device.id));
+                    .receiver_icon_kind
+                    .or_else(|| native_icon_kind(target.protocol, &device.id));
                 if target.task.is_none() && now >= target.next_read && !blocked(&device.id) {
                     let Some(slot) = ReadSlot::acquire(&device.id) else {
                         continue;
@@ -196,7 +221,9 @@ impl Poller {
                     let worker = thread::Builder::new()
                         .name("daozai-usb-battery".into())
                         .spawn(move || {
-                            let reading = read(&slot.0, protocol)
+                            let result = read(&slot.0, protocol);
+                            let reading = result
+                                .battery
                                 .filter(|(percent, _)| *percent <= 100)
                                 .map(|(percent, charging)| {
                                     BatteryReading::new(
@@ -206,7 +233,10 @@ impl Poller {
                                         charging,
                                     )
                                 });
-                            let _ = tx.send(reading);
+                            let _ = tx.send(TargetUpdate {
+                                reading,
+                                device_name: result.device_name,
+                            });
                             drop(slot);
                         });
                     if worker.is_ok() {
@@ -218,7 +248,6 @@ impl Poller {
             } else {
                 device.battery = None;
                 device.reading = None;
-                device.receiver_icon_kind = None;
             }
         }
     }
@@ -238,9 +267,12 @@ pub(crate) fn native_receiver_fixture(hardware: &str, level: u8) -> Device {
     battery.sync(std::slice::from_ref(&device), None, now, false);
     let (tx, rx) = mpsc::channel();
     battery.targets.get_mut(&id).unwrap().task = Some(rx);
-    tx.send(Some(BatteryReading::new(
-        level, BatterySource::UsbReceiver, now, Some(false),
-    ))).unwrap();
+    tx.send(TargetUpdate {
+        reading: Some(BatteryReading::new(
+            level, BatterySource::UsbReceiver, now, Some(false),
+        )),
+        device_name: None,
+    }).unwrap();
     battery.poll(std::slice::from_mut(&mut device), now, |_| true);
     device
 }
@@ -265,18 +297,21 @@ mod tests {
         let id = devices[0].id.clone();
         let now = Instant::now();
         let mut battery = Poller::new();
-        battery.read = |_, _| None;
+        battery.read = |_, _| usb_battery_protocols::NativeRead::default();
         battery.sync(&devices, None, now, false);
         assert!(battery.targets.is_empty());
         battery.sync(&devices, Some(&package), now, false);
         let (tx, rx) = mpsc::channel();
         battery.targets.get_mut(&id).unwrap().task = Some(rx);
-        tx.send(Some(BatteryReading::new(
-            0,
-            BatterySource::UsbReceiver,
-            now,
-            Some(false),
-        )))
+        tx.send(TargetUpdate {
+            reading: Some(BatteryReading::new(
+                0,
+                BatterySource::UsbReceiver,
+                now,
+                Some(false),
+            )),
+            device_name: None,
+        })
         .unwrap();
         battery.poll(&mut devices, now, |_| false);
         assert_eq!(devices[0].battery, Some(0));
@@ -284,7 +319,7 @@ mod tests {
         battery.targets.get_mut(&id).unwrap().task = Some(late_rx);
         battery.sync(&[], Some(&package), now, false);
         battery.sync(&devices, Some(&package), now, false);
-        assert!(late_tx.send(None).is_err());
+        assert!(late_tx.send(TargetUpdate::default()).is_err());
         battery.poll(&mut devices, now, |_| false);
         assert_eq!(devices[0].battery, None);
         battery.sync(&devices, None, now, false);
@@ -292,7 +327,7 @@ mod tests {
     }
 
     #[test]
-    fn native_receiver_icons_follow_valid_readings_and_fall_back_without_them() {
+    fn native_receiver_icons_survive_without_fresh_battery() {
         use DeviceKind::{Headphones, Keyboard, Mouse, Receiver24G};
         let now = Instant::now();
         let mut battery = Poller::new();
@@ -314,7 +349,16 @@ mod tests {
             if let Some(level) = level {
                 let (tx, rx) = mpsc::channel();
                 battery.targets.get_mut(&device.id).unwrap().task = Some(rx);
-                tx.send(Some(BatteryReading::new(level, BatterySource::UsbReceiver, now, Some(level == 50)))).unwrap();
+                tx.send(TargetUpdate {
+                    reading: Some(BatteryReading::new(
+                        level,
+                        BatterySource::UsbReceiver,
+                        now,
+                        Some(level == 50),
+                    )),
+                    device_name: None,
+                })
+                .unwrap();
             } else {
                 assert!(!battery.targets.contains_key(&device.id));
             }
@@ -334,10 +378,39 @@ mod tests {
         assert_eq!(devices[0].reading.as_ref().unwrap().charging, Some(true));
 
         battery.poll(&mut devices, now + FRESH_FOR + Duration::from_secs(1), |_| true);
-        assert!(devices.iter().all(|d| d.battery.is_none() && d.icon_kind() == Receiver24G));
+        assert!(devices.iter().all(|device| device.battery.is_none()));
+        assert_eq!(
+            devices.iter().map(Device::icon_kind).collect::<Vec<_>>(),
+            [Keyboard, Mouse, Mouse, Receiver24G, Receiver24G],
+        );
 
         assert_eq!(native_icon_kind(BatteryProtocol::HyperXCloudIiiS, ""), Some(Headphones));
         assert_eq!(native_icon_kind(BatteryProtocol::CompX, r"usb:USB\VID_FFFF&PID_0001\FIXTURE"), None);
+    }
+
+    #[test]
+    fn aw610m_uses_its_own_protocol_even_with_legacy_compatibility_entries() {
+        let device = Device {
+            id: r"usb:USB\VID_0461&PID_4EC0\FIXTURE".into(),
+            kind: DeviceKind::Receiver24G,
+            ..Default::default()
+        };
+        let expected = builtin_receivers().battery_protocol("VID_0461&PID_4EC0")
+            .expect("AW610M 应有内置电量协议");
+        assert_eq!(expected, BatteryProtocol::AlienwareAw610m);
+        let mut poller = Poller::new();
+        let now = Instant::now();
+        poller.sync(std::slice::from_ref(&device), None, now, false);
+        assert_eq!(poller.targets[&device.id].protocol, expected);
+        for old_protocol in ["compx", "mouse-feature-83"] {
+            let manifest = format!(r#"{{
+                "id":"daozai.wireless-receivers","api_version":2,"version":"1.5.14",
+                "receivers":[{{"vid":"0461","pid":"4EC0","name":"Alienware AW610M","battery_protocol":"{old_protocol}"}}]
+            }}"#);
+            let pack = Package::parse(manifest.as_bytes()).unwrap();
+            poller.sync(std::slice::from_ref(&device), Some(&pack), now, true);
+            assert_eq!(poller.targets[&device.id].protocol, expected);
+        }
     }
 
     #[test]
@@ -354,6 +427,43 @@ mod tests {
         assert_eq!(battery.target_ids().count(), 0);
         battery.sync(&devices, None, now, false);
         assert_eq!(battery.target_ids().count(), 1);
+    }
+
+    #[test]
+    fn om6239_poller_updates_model_name_mouse_icon_and_battery() {
+        let now = Instant::now();
+        let id = r"usb:USB\VID_32C2&PID_0027\FIXTURE";
+        let mut devices = vec![Device {
+            id: id.into(),
+            name: "英菲克 2.4G 键鼠接收器".into(),
+            kind: DeviceKind::Receiver24G,
+            ..Default::default()
+        }];
+        let mut battery = Poller::new();
+        battery.sync(&devices, None, now, false);
+        assert_eq!(battery.target_ids().count(), 1);
+        let (tx, rx) = mpsc::channel();
+        battery.targets.get_mut(id).unwrap().task = Some(rx);
+        tx.send(TargetUpdate {
+            reading: Some(BatteryReading::new(
+                50,
+                BatterySource::UsbReceiver,
+                now,
+                Some(false),
+            )),
+            device_name: Some("英菲克 INX SE"),
+        })
+        .unwrap();
+        battery.poll(&mut devices, now, |_| true);
+        assert_eq!(devices[0].name, "英菲克 INX SE");
+        assert_eq!(devices[0].battery, Some(50));
+        assert_eq!(devices[0].icon_kind(), DeviceKind::Mouse);
+
+        battery.poll(&mut devices, now + FRESH_FOR + Duration::from_secs(1), |_| true);
+        assert_eq!(devices[0].name, "英菲克 INX SE");
+        assert_eq!(devices[0].battery, None);
+        // 过期只隐藏电量，识别到的鼠标仍保留型号和图标。
+        assert_eq!(devices[0].icon_kind(), DeviceKind::Mouse);
     }
 
     #[test]

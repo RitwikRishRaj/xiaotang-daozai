@@ -351,13 +351,17 @@ impl PinnedDisplay {
         }
     }
 
+    pub(crate) fn content_height(&self, vertical: bool) -> f32 {
+        self.canvas_for_dock(vertical).map_or(crate::plugin_canvas::PINNED_DEFAULT_HEIGHT, |slide| slide.canvas.height)
+    }
+
     pub(crate) fn entry_rect(&self, card: &crate::paint::Card, x: f32, y: f32, width: f32, vertical: bool) -> Option<eframe::egui::Rect> {
         if !card.live || self.preview || self.masked || width <= 0.0 { return None; }
         if let Some(press) = self.active_press(card.ui.ctx()) {
             let rect = press.rect.intersect(card.painter.clip_rect());
             return (press.target != PinnedPrimary::Page && rect.is_positive()).then_some(rect);
         }
-        let height = if vertical { crate::side_dock::PINNED_HEIGHT } else { 22.0 };
+        let height = if vertical { crate::side_dock::PINNED_HEIGHT } else { self.content_height(false) };
         let rect = card.rect(x - width / 2.0, y - height / 2.0, width, height)
             .intersect(card.painter.clip_rect());
         (self.target(vertical) != &PinnedPrimary::Page && rect.is_positive()).then_some(rect)
@@ -407,7 +411,7 @@ impl PinnedDisplay {
         let Some(target) = hover else { return };
         use crate::{paint::H, theme::{self, W}};
         use eframe::egui::Color32;
-        let h = if vertical { crate::side_dock::PINNED_HEIGHT } else { 22.0 };
+        let h = if vertical { crate::side_dock::PINNED_HEIGHT } else { self.content_height(false) };
         let left = x - width / 2.0;
         let top = y - h / 2.0;
         if let PinnedPrimary::Action { label, .. } = target {
@@ -522,7 +526,7 @@ impl PinnedDisplay {
         if width <= 0.0 { return (None, None, false); }
         let height = if vertical && self.side_slide.is_none() && self.payroll_counter(now).is_some() {
             crate::side_dock::PINNED_HEIGHT
-        } else { 22.0 };
+        } else { self.content_height(vertical) };
         let (click, hover) = self.interact(card, x, y, width, height, vertical);
         let (repaint, animating) = self.paint_content(card, x, y, width, vertical, theme, now);
         self.paint_hover(card, x, y, width, vertical, hover.as_ref());
@@ -552,7 +556,8 @@ impl PinnedDisplay {
             let scrolling = slide.scrolls_on_pin();
             let canvas_width = if !vertical || scrolling { natural.min(width) } else { natural };
             let card = if vertical { card.scaled(x, y, (width / canvas_width).min(1.0)) } else { card.clone() };
-            let area = card.rect(x - canvas_width / 2.0, y - 11.0, canvas_width, 22.0);
+            let height = slide.canvas.height;
+            let area = card.rect(x - canvas_width / 2.0, y - height / 2.0, canvas_width, height);
             let surface = if self.preview { "pinned-preview" } else { "pinned" };
             return plugin_canvas_ui::draw_pinned(&card, &format!("{}:{surface}", self.plugin), &slide.canvas, area, theme, self.elapsed, |name, pixels, fit| {
                     self.images.get(name)?.texture(card.ui.ctx(), name, pixels, fit)
@@ -634,6 +639,7 @@ impl PinnedDisplay {
 #[derive(Default)]
 pub(super) struct PinnedState {
     pub(super) order: Vec<String>,
+    order_unreadable: bool,
     pub(super) output: BTreeMap<String, Pinned>,
     started: BTreeMap<String, Instant>,
     reserve_width: Option<(f32, f32)>,
@@ -651,20 +657,24 @@ impl PinnedState {
     }
 
     pub(super) fn open(dir: &Path) -> Self {
-        let order = super::bounded(&dir.join(ORDER_FILE), ORDER_LIMIT)
-            .ok()
-            .and_then(|text| serde_json::from_str::<Vec<String>>(&text).ok())
-            .unwrap_or_default();
+        let mut state = Self { order_unreadable: true, ..Self::default() };
+        let _ = state.ensure_order(dir);
+        state
+    }
+
+    pub(super) fn ensure_order(&mut self, dir: &Path) -> Result<()> {
+        if !self.order_unreadable { return Ok(()); }
+        let order: Vec<String> = super::read_preference(&dir.join(ORDER_FILE), ORDER_LIMIT)?;
         let mut clean = Vec::new();
         for id in order.into_iter().filter(|id| valid_id(id)) {
             if !clean.contains(&id) {
                 clean.push(id);
             }
         }
-        Self {
-            order: clean,
-            ..Self::default()
-        }
+        self.order = clean;
+        self.order_unreadable = false;
+        self.reserve_width = None;
+        Ok(())
     }
 
     pub(super) fn save(&mut self, dir: &Path, order: Vec<String>) -> Result<()> {
@@ -672,7 +682,7 @@ impl PinnedState {
         if encoded.len() as u64 > ORDER_LIMIT {
             return Err(fail("岛上常驻顺序文件超出大小限制"));
         }
-        crate::model::atomic_write(&dir.join(ORDER_FILE), &encoded)?;
+        crate::model::atomic_write(&dir.join(ORDER_FILE), &encoded).map_err(|e| super::plugin_file_error(&e))?;
         self.order = order;
         self.reserve_width = None;
         Ok(())
@@ -790,6 +800,7 @@ impl LocalPlugins {
     }
 
     pub(super) fn set_pinned(&mut self, id: &str, enabled: bool) -> Result<()> {
+        self.pinned.ensure_order(&self.dir)?;
         let mut order = self.pinned.order.clone();
         if enabled {
             if self.pinned_name(id).is_none() {
@@ -810,7 +821,7 @@ impl LocalPlugins {
 
     pub(super) fn restore_pins(&mut self) {
         let mut order = self.pinned.order.clone();
-        order.retain(|id| self.pinned_name(id).is_some());
+        order.retain(|id| self.pinned_name(id).is_some() || self.unreadable_record(id));
         if order != self.pinned.order {
             if let Err(error) = self.pinned.save(&self.dir, order.clone()) {
                 self.notice = error.to_string();
@@ -1089,12 +1100,14 @@ mod tests {
             "width":width, "height":height,
             "nodes": vec![json!({"rect":[0,0,10,10]}); count]
         });
-        for (width, height, count) in [(0,22,1), (157,22,1), (30,23,1), (30,22,61)] {
+        for (width, height, count) in [(0,22,1), (157,22,1), (30,21,1), (30,29,1), (30,22,61)] {
             assert!(Canvas::parse_pinned(canvas(width,height,count)).is_err());
         }
         assert!(Canvas::parse_pinned(canvas(156,22,60)).is_ok());
+        assert_eq!(Canvas::parse_pinned(canvas(28,28,1)).unwrap().1.height, 28.0);
+        assert_eq!(Canvas::parse_pinned(json!({"width":28,"nodes":[]})).unwrap().1.height, 22.0);
         assert!(Canvas::parse_pinned(json!({"width":30,"nodes":[{"rect":[0,0,10,10],"hit":{"action":"test"}}]})).is_err());
-        let pinned: Pinned = serde_json::from_value(json!({"canvas":[canvas(70,22,1),canvas(80,22,2)]})).unwrap();
+        let pinned: Pinned = serde_json::from_value(json!({"canvas":[canvas(70,22,1),canvas(80,28,2)]})).unwrap();
         assert!(pinned.valid());
         let mut state = PinnedState::default();
         state.order.push("test.canvas".into());
@@ -1107,13 +1120,37 @@ mod tests {
         assert_eq!(first[1].text, "在旁显示");
         let first = first.remove(0);
         assert_eq!(first.width(156.0), 80.0);
+        assert_eq!(first.content_height(false), 22.0);
         assert_eq!(first.slide.unwrap().width, 70.0);
         assert_eq!(next, Some(ROTATION));
         let second = state.displays(false, instant + ROTATION, now).0.remove(0);
+        assert_eq!(second.content_height(false), 28.0);
         assert_eq!(second.slide.unwrap().width, 80.0);
         assert_eq!(second.elapsed, Duration::ZERO);
         let first_again = state.displays(false, instant + ROTATION * 2, now).0.remove(0);
         assert_eq!(first_again.elapsed, ROTATION);
+    }
+
+    #[test]
+    fn taller_pinned_canvas_paints_and_registers_the_full_height() {
+        let pinned: Pinned = serde_json::from_value(json!({
+            "canvas":{"width":28,"height":28,"nodes":[{"rect":[0,0,28,28],"fill":"#45CC88"}]}
+        })).unwrap();
+        let display = pinned.display(chrono::Utc::now()).0;
+        let ctx = egui::Context::default();
+        let bounds = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(30.0, 30.0));
+        let output = ctx.run(egui::RawInput { screen_rect: Some(bounds), ..Default::default() }, |ctx| {
+            egui::CentralPanel::default().frame(egui::Frame::NONE).show(ctx, |ui| {
+                let card = crate::paint::Card::new(ui, egui::Pos2::ZERO, bounds);
+                display.draw(&card, 15.0, 15.0, 28.0, false, CanvasTheme {
+                    palette: None, accent: None, background: egui::Color32::BLACK,
+                });
+            });
+        });
+        let painted_area = egui::Rect::from_min_max(egui::pos2(1.0, 1.0), egui::pos2(29.0, 29.0));
+        assert!(output.shapes.iter().any(|shape| shape.clip_rect == painted_area));
+        let hit = ctx.read_response(egui::Id::new(("card", true, ("plugin-pinned", &display.plugin)))).unwrap();
+        assert_eq!(hit.rect, painted_area);
     }
 
     #[test]
@@ -1490,6 +1527,28 @@ mod tests {
         Ok(())
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn locked_plugin_keeps_its_pinned_position_across_restarts() -> Result<()> {
+        use std::os::windows::fs::OpenOptionsExt;
+        let fixture = Fixture::new()?;
+        let dir = fixture.0.join("records");
+        let mut host = LocalPlugins::open(dir.clone());
+        for id in ["pinned.one", "pinned.two", "pinned.three"] {
+            fixture.install(&mut host, id)?;
+            host.set_pinned(id, true)?;
+        }
+        let lock = fs::OpenOptions::new().read(true).share_mode(0).open(host.path("pinned.two"))?;
+        let mut reopened = LocalPlugins::open(dir.clone());
+        assert_eq!(reopened.pinned_items().map(|(id, _)| id).collect::<Vec<_>>(), ["pinned.one", "pinned.three"]);
+        reopened.uninstall("pinned.one", false)?;
+        drop(lock);
+        assert_eq!(LocalPlugins::open(dir.clone()).pinned.order, ["pinned.two", "pinned.three"]);
+        fs::remove_file(host.path("pinned.two"))?;
+        assert_eq!(LocalPlugins::open(dir).pinned.order, ["pinned.three"]);
+        Ok(())
+    }
+
     #[test]
     fn pinned_preferences_keep_all_five_plugins_across_restarts() -> Result<()> {
         let fixture = Fixture::new()?;
@@ -1521,6 +1580,25 @@ mod tests {
         plugins.enable("pinned.one", false)?;
         assert!(plugins.pinned_displays(false).0.is_empty());
         assert_eq!(plugins.pinned.order, ["pinned.five", "pinned.two", "pinned.three", "pinned.one"]);
+        Ok(())
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn locked_pin_list_is_read_again_before_adding_a_plugin() -> Result<()> {
+        use std::os::windows::fs::OpenOptionsExt;
+        let fixture = Fixture::new()?;
+        let dir = fixture.0.join("records");
+        let mut host = LocalPlugins::open(dir.clone());
+        fixture.install(&mut host, "pinned.one")?;
+        fixture.install(&mut host, "pinned.two")?;
+        host.set_pinned("pinned.one", true)?;
+        let lock = fs::OpenOptions::new().read(true).share_mode(0).open(dir.join(ORDER_FILE))?;
+        let mut reopened = LocalPlugins::open(dir.clone());
+        assert!(reopened.set_pinned("pinned.two", true).unwrap_err().to_string().contains("占用"));
+        drop(lock);
+        reopened.set_pinned("pinned.two", true)?;
+        assert_eq!(LocalPlugins::open(dir).pinned.order, ["pinned.one", "pinned.two"]);
         Ok(())
     }
 
