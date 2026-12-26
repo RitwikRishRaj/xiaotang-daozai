@@ -10,8 +10,7 @@ use windows::Win32::{
     UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_HIDE},
 };
 
-pub(crate) const NATIVE_CPU_AVAILABLE: bool =
-    cfg!(daozai_bundled_cpu_probe) || option_env!("DAOZAI_TEST_BUILD").is_some();
+pub(crate) const NATIVE_CPU_AVAILABLE: bool = cfg!(daozai_bundled_cpu_probe);
 
 #[repr(C)]
 struct Sample {

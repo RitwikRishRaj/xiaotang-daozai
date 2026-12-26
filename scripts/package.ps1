@@ -21,9 +21,8 @@ try {
         $originalCpuProbe = $env:DAOZAI_BUNDLED_CPU_PROBE
         try {
             Remove-Item Env:DAOZAI_TEST_BUILD -ErrorAction SilentlyContinue
-            $cpuProbeOutput = Join-Path $targetDirectory 'cpu-temperature-probe'
-            & (Join-Path $projectRoot 'tools/cpu-temperature-probe/publish.ps1') -OutputDirectory $cpuProbeOutput | Out-Host
-            $env:DAOZAI_BUNDLED_CPU_PROBE = (Get-Item -LiteralPath (Join-Path $cpuProbeOutput 'CpuTemperatureProbe.exe')).FullName
+            # English edition: the 40 MB CPU sensor helper is not bundled; CPU temperature comes from Core Temp.
+            Remove-Item Env:DAOZAI_BUNDLED_CPU_PROBE -ErrorAction SilentlyContinue
             $trimFlags = $privatePaths | ForEach-Object { '"/d1trimfile:' + $_ + '"' }
             $env:CL = (@($originalCL) + $trimFlags) -join ' '
             cargo +stable-x86_64-pc-windows-msvc build --locked --release --features sdk-js,sdk-material --bin daozai --bin daozai-codex-adapter --target x86_64-pc-windows-msvc
