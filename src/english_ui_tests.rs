@@ -27,7 +27,7 @@ fn english_ui_draws_no_chinese() {
 
     // Weather labels are stored in Chinese and translated for display, so feed a forecast that includes "明天".
     h.app.weather.snapshot = Some(crate::weather::Snapshot {
-        place: "Bhubaneswar".into(), temp: 25.0,
+        place: "Sydney".into(), temp: 25.0,
         days: [("今天", "2026-11-29"), ("明天", "2026-11-30"), ("周二", "2026-12-01"), ("周三", "2026-12-02"), ("周四", "2026-12-03"), ("周五", "2026-12-04"), ("周六", "2026-12-05")]
             .into_iter().map(|(label, date)| crate::weather::Day {label: label.into(), date: date.into(), high: 28.0, low: 20.0, ..Default::default()}).collect(),
         at: chrono::Utc::now().timestamp(), ..Default::default()
@@ -134,8 +134,8 @@ fn english_pages_gallery() {
     let start = chrono::Local.with_ymd_and_hms(2026, 11, 4, 9, 0, 0).single().unwrap().timestamp();
     let days = [("今天", "2026-11-04", 29.0, 21.0, 2, 10), ("明天", "2026-11-05", 30.0, 21.0, 1, 5), ("周五", "2026-11-06", 28.0, 20.0, 61, 70), ("周六", "2026-11-07", 27.0, 20.0, 80, 60), ("周日", "2026-11-08", 28.0, 19.0, 3, 20), ("周一", "2026-11-09", 29.0, 19.0, 0, 0), ("周二", "2026-11-10", 29.0, 20.0, 1, 5)];
     h.app.weather.snapshot = Some(crate::weather::Snapshot {
-        place: "Bhubaneswar".into(), temp: 27.0, feels: Some(29.0), humidity: Some(62), wind: Some(9.0), code: 2, day: true, high: Some(29.0), low: Some(21.0),
-        sunrise: Some("05:52".into()), sunset: Some("17:11".into()), at: start + 2400,
+        place: "Sydney".into(), temp: 27.0, feels: Some(29.0), humidity: Some(62), wind: Some(9.0), code: 2, day: true, high: Some(29.0), low: Some(21.0),
+        sunrise: Some("05:52".into()), sunset: Some("19:20".into()), at: start + 2400,
         days: days.map(|(label, date, high, low, code, rain)| crate::weather::Day {label: label.into(), date: date.into(), high, low, code, rain}).to_vec(),
         hourly: (0..12).map(|i| crate::weather::Hour {at: start + 3600 * i, hour: 9 + i as u32, code: Some(if i < 7 {2} else {61}), temp: Some(27.0 + (3 - (i - 3).abs()) as f32 * 0.7), rain: Some(if i < 7 {10} else {70}), day: i < 9, ..Default::default()}).collect(),
         ..Default::default()
