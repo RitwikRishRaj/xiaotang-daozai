@@ -11,7 +11,7 @@ using System.Security.Cryptography;
 using System.Windows.Forms;
 
 [assembly: AssemblyVersion("1.2.1.0")]
-[assembly: AssemblyProduct("圣诞桌面")]
+[assembly: AssemblyProduct("Christmas Desktop")]
 
 internal sealed class AppUpdate
 {
@@ -54,7 +54,7 @@ internal sealed class AppUpdate
 
     private static void Verify(Stream stream, string expected)
     {
-        if (Hash(stream) != expected) throw new InvalidDataException("更新包校验失败。");
+        if (Hash(stream) != expected) throw new InvalidDataException("The update failed verification.");
     }
 
     internal static AppUpdate Check()
@@ -73,17 +73,17 @@ internal sealed class AppUpdate
                 !release.tag_name.StartsWith("v", StringComparison.Ordinal) ||
                 !System.Version.TryParse(release.tag_name.Substring(1), out tag) || tag.Build < 0 ||
                 tag.Revision >= 0 || release.tag_name != "v" + tag)
-                throw new InvalidDataException("发布版本号无效。");
+                throw new InvalidDataException("Invalid release version.");
             var next = new Version(tag.Major, tag.Minor, tag.Build, 0);
             if (next <= Current) return null;
             var asset = (release.assets ?? new Asset[0]).SingleOrDefault(a => a.name == AssetName);
             if (asset == null || asset.size <= 0 || asset.size > MaxBytes || asset.digest == null ||
                 !System.Text.RegularExpressions.Regex.IsMatch(asset.digest, @"\Asha256:[a-f0-9]{64}\z"))
-                throw new InvalidDataException("发布包缺少有效的文件或校验值。");
+                throw new InvalidDataException("The release is missing a valid file or checksum.");
             string expected = asset.digest.Substring(7);
             string download = "https://github.com/" + Repository + "/releases/download/" + release.tag_name + "/" + AssetName;
             byte[] bytes = client.GetByteArrayAsync(download).GetAwaiter().GetResult();
-            if (bytes.LongLength != asset.size) throw new InvalidDataException("更新包大小不完整。");
+            if (bytes.LongLength != asset.size) throw new InvalidDataException("The update download is incomplete.");
             using (var data = new MemoryStream(bytes)) Verify(data, expected);
             string cache = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ChristmasDesktop", "Updates");
             Directory.CreateDirectory(cache);
@@ -94,7 +94,7 @@ internal sealed class AppUpdate
                 File.WriteAllBytes(temp, bytes);
                 var candidate = AssemblyName.GetAssemblyName(temp);
                 if (candidate.Name != typeof(AppUpdate).Assembly.GetName().Name || candidate.Version != next)
-                    throw new InvalidDataException("更新包与发布版本不符。");
+                    throw new InvalidDataException("The update doesn't match the release.");
                 if (File.Exists(path)) File.Replace(temp, path, null);
                 else File.Move(temp, path);
             }
@@ -130,7 +130,7 @@ internal sealed class AppUpdate
             try
             {
                 using (var parent = Process.GetProcessById(pid))
-                    if (!parent.WaitForExit(15000)) throw new IOException("请先退出正在运行的圣诞桌面。");
+                    if (!parent.WaitForExit(15000)) throw new IOException("Quit the running Christmas Desktop first.");
             }
             catch (ArgumentException) { } // 原进程已经退出。
             var previous = AssemblyName.GetAssemblyName(target);
@@ -147,7 +147,7 @@ internal sealed class AppUpdate
         }
         catch (Exception error)
         {
-            MessageBox.Show("更新未完成。\n" + error.Message, "圣诞桌面", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            MessageBox.Show("The update didn't finish.\n" + error.Message, "Christmas Desktop", MessageBoxButtons.OK, MessageBoxIcon.Information);
             if (restart && File.Exists(target)) Launch(target);
         }
         finally { if (File.Exists(temp)) File.Delete(temp); }

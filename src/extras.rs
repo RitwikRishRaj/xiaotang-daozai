@@ -305,6 +305,9 @@ impl App {
             "待办到时间了"=>crate::tr!("待办到时间了", "Task Due"),
             "新邮件"=>crate::tr!("新邮件", "New Email"),
             "会议提醒"=>crate::tr!("会议提醒", "Meeting Reminder"),
+            crate::office::RECAP_TITLE=>crate::tr!("演示保护已结束", "Presentation Guard Ended"),
+            crate::office::WRAP_TITLE=>crate::tr!("准备下班了", "Time to Wrap Up"),
+            crate::office::ENDING_TITLE=>crate::tr!("会议快结束了", "Meeting Ending Soon"),
             "材质加载失败"=>crate::tr!("材质加载失败", "Couldn't Load Material"),
             _=>title,
         }
@@ -2281,7 +2284,7 @@ pub(crate) fn settings_search_items(tab: usize) -> &'static [(Target, SettingsTe
             (Target::TimeFormat, ("时间制式", "Time Format"), ("12小时|24小时|12小时制|24小时制|12/24小时制|时钟", "12-hour|24-hour|12/24-hour|Clock")),
             (Target::TimeOfDay, ("时段文字", "Time of Day"), NO_SEARCH_ALIAS),
             (Target::ClockSeconds, ("显示秒数", "Show Seconds"), NO_SEARCH_ALIAS),
-            (Target::ResidentDate, ("日期常驻", "Show Date"), ("农历", "Lunar calendar")),
+            (Target::ResidentDate, ("日期常驻", "Show Date"), ("农历", "Date")),
             (Target::Autostart, ("开机启动", "Start with Windows"), ("开机自启|自启动|自启", "Auto start|Startup")),
             (Target::Fullscreen, ("全屏时隐藏", "Hide in Full Screen"), ("全屏隐藏", "Fullscreen|Hide in fullscreen")),
             (Target::FullscreenGame, ("游戏全屏防误触", "Full-Screen Game Protection"), NO_SEARCH_ALIAS),
@@ -2336,7 +2339,7 @@ pub(crate) fn settings_search_items(tab: usize) -> &'static [(Target, SettingsTe
             (Target::WeCom, ("企业微信", "WeCom"), ("企业微信提醒", "WeChat Work")),
             (Target::Feishu, ("飞书", "Feishu"), NO_SEARCH_ALIAS),
             (Target::DingTalk, ("钉钉", "DingTalk"), NO_SEARCH_ALIAS),
-            (Target::QqApps, ("QQ 与其他应用", "QQ and Other Apps"), NO_SEARCH_ALIAS),
+            (Target::QqApps, ("QQ 与其他应用", "Windows Notifications"), NO_SEARCH_ALIAS),
             (Target::NotificationText, ("显示通知正文", "Show Notification Text"), ("通知时长|通知显示时长|外部通知时长","Notification duration|Banner duration")),
         ],
         7 => &[
@@ -3004,6 +3007,8 @@ impl App {
             BACKGROUND_BLUR_LABEL => self.effective_skin().is_glass(),
             WEATHER_AUTO_LOCATE_LABEL => self.weather_source.selected == Provider::OpenMeteo
                 && self.weather_source.displayed == Provider::OpenMeteo,
+            // English edition: these rows are hidden, so search must not lead to them.
+            ("微信" | "企业微信" | "飞书" | "钉钉", _) => !crate::locale::is_english(),
             _ => true,
         }
     }

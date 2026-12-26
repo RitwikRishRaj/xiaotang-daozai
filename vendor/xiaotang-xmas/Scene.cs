@@ -632,7 +632,7 @@ internal sealed partial class Decorations
                 bounds = new RectangleF(at.X - 18 * s, at.Y - 58 * s, 36 * s, 58 * s);
             }
             if (!bounds.IsEmpty) DrawHint(g, layer, bounds.Left + bounds.Width / 2, bounds.Top - 4 * s,
-                placingTreeOnly ? "拖动圣诞树 · Esc 取消" : "拖动装饰 · Esc 取消");
+                placingTreeOnly ? "Drag the tree · Esc to cancel" : "Drag decorations · Esc to cancel");
             using (var pen = new Pen(Color.FromArgb(210, 183, 226, 244), 1.3f * s))
             {
                 pen.DashStyle = DashStyle.Dot;
@@ -655,7 +655,7 @@ internal sealed partial class Decorations
         if (settings.Tree && HoverHint == SceneItem.Tree && !rolling)
         {
             RectangleF tree = BoundsFor(layer, SceneItem.Tree);
-            DrawHint(g, layer, tree.Left + tree.Width / 2, tree.Top - 3 * s, "点一下摇落枝头雪");
+            DrawHint(g, layer, tree.Left + tree.Width / 2, tree.Top - 3 * s, "Click to shake off the snow");
         }
         if (!settings.Accumulate) return;
         PointF foot = Anchor(layer, SceneItem.Snowball);
@@ -669,13 +669,13 @@ internal sealed partial class Decorations
             Ball(g, outline, 0, -radius, radius);
         g.Restore(state);
         if (!rolling && HoverHint != SceneItem.Snowball) return;
-        string stage = BallStage == 0 ? "底座" : BallStage == 1 ? "身体" : "脑袋";
-        string progress = stage + (BallProgress > 0 && BallProgress < .01f ? " 不足 1%" : " " + (int)(100 * BallProgress) + "%");
+        string stage = BallStage == 0 ? "Base" : BallStage == 1 ? "Body" : "Head";
+        string progress = stage + (BallProgress > 0 && BallProgress < .01f ? " under 1%" : " " + (int)(100 * BallProgress) + "%");
         string hint;
-        if (!rolling) hint = BallProgress > 0 ? progress + " · 拖动续滚" : "按住雪球，沿雪地拖动";
-        else if (BallReady) hint = stage + "已滚满 · 松手堆起";
-        else if (thinTrail) hint = progress + " · 可松手等雪积厚";
-        else hint = progress + " · 松手可续滚";
+        if (!rolling) hint = BallProgress > 0 ? progress + " · Drag to keep rolling" : "Hold the snowball and drag it along the snow";
+        else if (BallReady) hint = stage + " is ready · Release to stack";
+        else if (thinTrail) hint = progress + " · Release and wait for more snow";
+        else hint = progress + " · Release to pause";
         DrawHint(g, layer, foot.X, foot.Y - (2 * radius + 8) * s, hint);
     }
 

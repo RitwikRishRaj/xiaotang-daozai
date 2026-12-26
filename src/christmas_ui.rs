@@ -65,6 +65,76 @@ const PLOW_SWITCH: &[(Switch, &str, &str)] = &[(
     "开车经过雪人时把它撞成散雪",
 )];
 
+/// English edition: the tables above stay as upstream wrote them; this gives their English text.
+fn t(text: &str) -> &str {
+    if crate::locale::is_english() { english(text).unwrap_or(text) } else { text }
+}
+
+fn english(text: &str) -> Option<&'static str> {
+    Some(match text {
+        "天气" => "Weather",
+        "装饰" => "Decorations",
+        "互动" => "Play",
+        "桌面落雪" => "Desktop snow",
+        "飘雪、窗沿积雪和桌面装饰" => "Falling snow, snow on windows and decorations",
+        "岛仔积雪" => "Snow on Daozai",
+        "雪沿随岛体的形状与停靠位置变化" => "The snow follows the island's shape and position",
+        "暂停下雪" => "Pause snow",
+        "暂时收起桌面特效，保留现有积雪" => "Hide the desktop effects and keep the snow so far",
+        "地面与窗沿积雪" => "Snow piles up",
+        "关闭后雪花继续飘落" => "Snow keeps falling when off",
+        "全屏时自动隐藏" => "Hide in full screen",
+        "在对应屏幕进入全屏时隐藏桌面特效" => "Hide the effects on a screen showing a full-screen app",
+        "高帧率" => "High frame rate",
+        "随屏幕刷新率和绘制负载调节，关闭后最高 30 帧/秒" => "Follows the refresh rate and drawing load. Up to 30 fps when off",
+        "圣诞树" => "Christmas tree",
+        "在桌面摆放可以摇雪的树" => "A tree on the desktop that you can shake",
+        "圣诞灯串" => "String lights",
+        "点亮桌面边缘" => "Light up the desktop edges",
+        "戴帽雪人" => "Snowman",
+        "显示桌面自带的雪人" => "Show the built-in snowman",
+        "铲雪车可撞散雪人" => "Plow breaks snowmen",
+        "开车经过雪人时把它撞成散雪" => "Driving through a snowman scatters it",
+        "雪量" => "Snowfall",
+        "小雪" => "Light",
+        "中雪" => "Medium",
+        "大雪" => "Heavy",
+        "暴风雪" => "Blizzard",
+        "风力" => "Wind",
+        "无风" => "Calm",
+        "微风" => "Breeze",
+        "阵风" => "Gusty",
+        "积雪厚度" => "Depth",
+        "薄" => "Thin",
+        "标准" => "Normal",
+        "厚" => "Thick",
+        "特厚" => "Deep",
+        "圣诞树靠右下角" => "Tree to corner",
+        "拖动圣诞树" => "Move the tree",
+        "挪动装饰" => "Move decorations",
+        "摇一摇树" => "Shake the tree",
+        "滚一个雪球" => "Roll a snowball",
+        "开铲雪车" => "Drive the plow",
+        "清除积雪" => "Clear snow",
+        "收起手堆的雪人" => "Remove snowmen",
+        "取消当前互动" => "Cancel",
+        "收起铲雪车" => "Put away plow",
+        "向左铲" => "Plow left",
+        "向右铲" => "Plow right",
+        _ => return None,
+    })
+}
+
+#[test]
+fn every_christmas_label_has_english_text() {
+    let switches = [WEATHER, DECORATIONS, PLOW_SWITCH].concat().into_iter().flat_map(|(_, title, tip)| [title, tip]);
+    let levels = LEVELS.into_iter().flat_map(|(_, title, choices)| choices.iter().copied().chain([title]));
+    let actions = [TREE_ACTIONS, PLAY_ACTIONS].concat().into_iter().map(|(_, label)| label);
+    for text in GROUPS.into_iter().map(|(_, name)| name).chain(switches).chain(levels).chain(actions).chain(["收起铲雪车", "向左铲", "向右铲"]) {
+        assert!(english(text).is_some_and(str::is_ascii), "{text}");
+    }
+}
+
 #[derive(Clone, Copy)]
 enum Level {
     Snow,
@@ -187,7 +257,7 @@ impl App {
 
     fn save_christmas_options(&mut self) {
         if let Err(error) = self.christmas.options.save() {
-            self.say(format!("无法保存圣诞桌面设置：{error}"));
+            self.say(crate::tr!("无法保存圣诞桌面设置：{error}", "Couldn't save the Christmas desktop settings: {error}";));
         }
     }
 
@@ -230,13 +300,13 @@ impl App {
         settings_card(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
-                    ui.strong("岛体预览");
+                    ui.strong(crate::tr!("岛体预览", "Island preview"));
                     settings_hint(
                         ui,
                         if controls.island {
-                            "岛仔积雪已开启"
+                            crate::tr!("岛仔积雪已开启", "Snow on Daozai is on")
                         } else {
-                            "岛仔积雪已关闭"
+                            crate::tr!("岛仔积雪已关闭", "Snow on Daozai is off")
                         },
                     );
                 });
@@ -276,43 +346,43 @@ impl App {
             });
         });
         ui.add_space(12.0);
-        ui.strong("天气");
+        ui.strong(t("天气"));
         settings_card(ui, |ui| {
             for (level, title, choices) in LEVELS {
                 let value = controls.level(level);
                 ui.horizontal(|ui| {
-                    ui.add_sized([82.0, 22.0], egui::Label::new(title));
+                    ui.add_sized([82.0, 22.0], egui::Label::new(t(title)));
                     for (index, choice) in choices.iter().enumerate() {
-                        ui.selectable_value(value, index as u8, *choice);
+                        ui.selectable_value(value, index as u8, t(choice));
                     }
                 });
             }
             settings_switches(ui, &mut controls, WEATHER);
         });
         ui.add_space(9.0);
-        ui.strong("桌面装饰");
+        ui.strong(crate::tr!("桌面装饰", "Decorations"));
         settings_card(ui, |ui| {
             settings_switches(ui, &mut controls, DECORATIONS);
             self.settings_snow_actions(ui, controls, TREE_ACTIONS);
         });
         ui.add_space(9.0);
-        ui.strong("桌面互动");
+        ui.strong(crate::tr!("桌面互动", "Play on the desktop"));
         settings_card(ui, |ui| {
             self.settings_snow_actions(ui, controls, PLAY_ACTIONS);
             if status.plow {
-                settings_hint(ui, "长按按钮驾驶，也可以回到桌面使用方向键");
+                settings_hint(ui, crate::tr!("长按按钮驾驶，也可以回到桌面使用方向键", "Hold a button to drive, or use the arrow keys on the desktop"));
                 self.settings_snow_actions(
                     ui,
                     controls,
                     &[(SnowAction::Left, "向左铲"), (SnowAction::Right, "向右铲")],
                 );
             } else if status.playing {
-                settings_hint(ui, "回到桌面操作，按 Esc 取消");
+                settings_hint(ui, crate::tr!("回到桌面操作，按 Esc 取消", "Continue on the desktop. Press Esc to cancel"));
             }
             settings_switches(ui, &mut controls, PLOW_SWITCH);
         });
         ui.add_space(10.0);
-        egui::CollapsingHeader::new("开源许可").show(ui, |ui| {
+        egui::CollapsingHeader::new(crate::tr!("开源许可", "Open-source licenses")).show(ui, |ui| {
             ui.label(include_str!("../vendor/xiaotang-xmas/NOTICE"));
             ui.label(include_str!("../vendor/xiaotang-xmas/LICENSE"));
         });
@@ -330,7 +400,7 @@ impl App {
             for &(action, label) in actions {
                 let (action, label) = action_label(action, label, status);
                 let response =
-                    ui.add_enabled(controls.allowed(action, status), egui::Button::new(label));
+                    ui.add_enabled(controls.allowed(action, status), egui::Button::new(t(label)));
                 if triggered(action, &response) {
                     self.christmas_action(action, ui.ctx());
                 }
@@ -358,7 +428,7 @@ impl App {
                 X + index as f32 * (column + 6.0),
                 47.0,
                 column,
-                name,
+                t(name),
                 tab == group,
                 true,
                 ("christmas-tab", index),
@@ -376,7 +446,7 @@ impl App {
                     c.text(
                         X,
                         base_y + 15.0,
-                        title,
+                        t(title),
                         12.0,
                         W::Semibold,
                         theme::GRAY,
@@ -392,7 +462,7 @@ impl App {
                             x,
                             base_y,
                             width,
-                            choice,
+                            t(choice),
                             *selected == index as u8,
                             true,
                             ("christmas-level", row, index),
@@ -422,7 +492,7 @@ impl App {
                     c.text(
                         X,
                         236.0,
-                        "长按按钮驾驶，桌面方向键也可操控",
+                        crate::tr!("长按按钮驾驶，桌面方向键也可操控", "Hold a button to drive. Arrow keys work on the desktop too"),
                         11.0,
                         W::Semibold,
                         theme::GRAY,
@@ -432,7 +502,7 @@ impl App {
                     c.text(
                         X,
                         200.0,
-                        "回到桌面操作，按 Esc 取消",
+                        crate::tr!("回到桌面操作，按 Esc 取消", "Continue on the desktop. Press Esc to cancel"),
                         11.0,
                         W::Semibold,
                         ICE,
@@ -442,7 +512,7 @@ impl App {
                     c.text(
                         X,
                         200.0,
-                        "开启桌面落雪后可开始互动",
+                        crate::tr!("开启桌面落雪后可开始互动", "Turn on desktop snow to play"),
                         11.0,
                         W::Semibold,
                         theme::GRAY,
@@ -452,7 +522,7 @@ impl App {
                     c.text(
                         X,
                         200.0,
-                        "等待桌面落雪启动",
+                        crate::tr!("等待桌面落雪启动", "Waiting for desktop snow to start"),
                         11.0,
                         W::Semibold,
                         theme::GRAY,
@@ -481,7 +551,7 @@ impl App {
                 38.0 + (index % 3) as f32 * (width + 6.0),
                 y + (index / 3) as f32 * 28.0,
                 width,
-                label,
+                t(label),
                 action == SnowAction::StopPlow,
                 controls.allowed(action, self.christmas.status),
                 ("christmas-action", index, y as i32),
@@ -518,7 +588,7 @@ fn settings_switches(
 ) {
     for &(key, title, tip) in switches {
         let value = controls.switch(key);
-        if plugin_setting_switch_row(ui, title, title, tip, *value, false) {
+        if plugin_setting_switch_row(ui, title, t(title), t(tip), *value, false) {
             *value = !*value;
         }
     }
@@ -532,7 +602,7 @@ fn switch_grid(c: &Card, controls: &mut Controls, switches: &[(Switch, &str, &st
         let y = y + (index / 2) as f32 * 25.0;
         let response = c
             .hit(x, y, width, 22.0, ("christmas-switch", key))
-            .on_hover_text(tip);
+            .on_hover_text(t(tip));
         if response.clicked() {
             *value = !*value;
         }
@@ -548,7 +618,7 @@ fn switch_grid(c: &Card, controls: &mut Controls, switches: &[(Switch, &str, &st
         c.text(
             x + 10.0,
             y + 15.0,
-            title,
+            t(title),
             11.5,
             W::Semibold,
             theme::WHITE,

@@ -78,9 +78,9 @@ internal static class Program
 
 internal sealed partial class SnowApplication : ApplicationContext
 {
-    private static readonly string[] IntensityNames = { "小雪", "中雪", "大雪", "暴风雪" };
-    private static readonly string[] WindNames = { "无风", "微风", "阵风" };
-    private static readonly string[] SnowDepthNames = { "薄", "标准", "厚", "特厚" };
+    private static readonly string[] IntensityNames = { "Light", "Medium", "Heavy", "Blizzard" };
+    private static readonly string[] WindNames = { "Calm", "Breeze", "Gusty" };
+    private static readonly string[] SnowDepthNames = { "Thin", "Normal", "Thick", "Deep" };
 
     private readonly long started = Stopwatch.GetTimestamp();
     private readonly bool hosted;
@@ -101,7 +101,7 @@ internal sealed partial class SnowApplication : ApplicationContext
     private readonly Icon snowflake;
     private readonly NotifyIcon tray;
     private readonly System.Windows.Forms.Timer updateTimer = new System.Windows.Forms.Timer { Interval = 15000 };
-    private readonly ToolStripMenuItem checkUpdate = new ToolStripMenuItem("检查更新…");
+    private readonly ToolStripMenuItem checkUpdate = new ToolStripMenuItem("Check for updates…");
     private AppUpdate pendingUpdate;
     private bool closing, installing;
     private double lastTick, nextScreenCheck, averageFrameWork;
@@ -119,10 +119,10 @@ internal sealed partial class SnowApplication : ApplicationContext
         UpdateDisplays();
         if (!hosted)
         {
-            pause = new ToolStripMenuItem("暂停下雪");
+            pause = new ToolStripMenuItem("Pause snow");
             menuIcons = new TrayIcons();
             snowflake = CreateSnowflake();
-            tray = new NotifyIcon { Icon = snowflake, Text = "圣诞桌面 · 点树摇雪，拖雪球堆雪人", ContextMenuStrip = BuildMenu(), Visible = true };
+            tray = new NotifyIcon { Icon = snowflake, Text = "Christmas Desktop · Click the tree, roll snowballs", ContextMenuStrip = BuildMenu(), Visible = true };
             tray.MouseDoubleClick += (sender, args) => { if (args.Button == MouseButtons.Left) Toggle(); };
             pause.Click += (sender, args) => Toggle();
         }
@@ -143,47 +143,47 @@ internal sealed partial class SnowApplication : ApplicationContext
         pause.Image = menuIcons[MenuSymbol.Pause];
         menu.Items.Add(pause);
         menu.Items.Add(new ToolStripSeparator());
-        var intensity = Choice("雪量", IntensityNames, () => settings.Intensity, v => settings.Intensity = v);
+        var intensity = Choice("Snowfall", IntensityNames, () => settings.Intensity, v => settings.Intensity = v);
         intensity.Image = menuIcons[MenuSymbol.Snow];
         intensity.DropDownItems.Add(new ToolStripSeparator());
-        intensity.DropDownItems.Add(Check("积雪", () => settings.Accumulate, v => settings.Accumulate = v));
-        intensity.DropDownItems.Add("清除积雪", null, (sender, args) =>
+        intensity.DropDownItems.Add(Check("Snow piles up", () => settings.Accumulate, v => settings.Accumulate = v));
+        intensity.DropDownItems.Add("Clear snow", null, (sender, args) =>
         {
             snow.ClearAccumulation(layers, windows.AllRoofs);
             settings.Save();
         });
         menu.Items.Add(intensity);
-        var wind = Choice("风力", WindNames, () => settings.WindLevel, v => settings.WindLevel = v);
+        var wind = Choice("Wind", WindNames, () => settings.WindLevel, v => settings.WindLevel = v);
         wind.Image = menuIcons[MenuSymbol.Wind];
         menu.Items.Add(wind);
 
-        var decorations = new ToolStripMenuItem("桌面装饰", menuIcons[MenuSymbol.Ornament]);
-        decorations.DropDownItems.Add(Check("圣诞灯串", () => settings.Lights, v => settings.Lights = v));
-        var hatSnowman = Check("戴帽雪人", () => settings.Snowman, v => settings.Snowman = v);
+        var decorations = new ToolStripMenuItem("Decorations", menuIcons[MenuSymbol.Ornament]);
+        decorations.DropDownItems.Add(Check("String lights", () => settings.Lights, v => settings.Lights = v));
+        var hatSnowman = Check("Snowman with hat", () => settings.Snowman, v => settings.Snowman = v);
         decorations.DropDownItems.Add(hatSnowman);
-        decorations.DropDownItems.Add(Check("圣诞树", () => settings.Tree, v => settings.Tree = v));
+        decorations.DropDownItems.Add(Check("Christmas tree", () => settings.Tree, v => settings.Tree = v));
         menu.Items.Add(decorations);
-        var treePosition = new ToolStripMenuItem("圣诞树位置", menuIcons[MenuSymbol.Location]);
-        var corner = treePosition.DropDownItems.Add("靠右下角", null, (sender, args) =>
+        var treePosition = new ToolStripMenuItem("Tree position", menuIcons[MenuSymbol.Location]);
+        var corner = treePosition.DropDownItems.Add("Bottom-right corner", null, (sender, args) =>
         {
             var layer = layers.Find(item => item.Primary);
             if (layer == null) return;
             snow.Scene.SetPosition(layer, SceneItem.Tree, layer.WorkArea.Right);
             settings.Save();
         });
-        treePosition.DropDownItems.Add("拖动调整…", null, (sender, args) => StartPlay(SceneItem.Tree));
+        treePosition.DropDownItems.Add("Drag to move…", null, (sender, args) => StartPlay(SceneItem.Tree));
         menu.Items.Add(treePosition);
 
-        var interactions = new ToolStripMenuItem("互动", menuIcons[MenuSymbol.Gamepad]);
-        var shake = interactions.DropDownItems.Add("摇一摇树", null, (sender, args) =>
+        var interactions = new ToolStripMenuItem("Play", menuIcons[MenuSymbol.Gamepad]);
+        var shake = interactions.DropDownItems.Add("Shake the tree", null, (sender, args) =>
         {
             var layer = layers.Find(item => item.Primary);
             if (layer != null) snow.Scene.ShakeTree(layer, snow);
         });
-        var roll = interactions.DropDownItems.Add("滚一个雪球…", null, (sender, args) => StartPlay(SceneItem.Snowball));
-        var plow = interactions.DropDownItems.Add("开铲雪车", null, (sender, args) => menu.BeginInvoke(new Action(StartSnowplow)));
-        var move = interactions.DropDownItems.Add("挪动装饰…", null, (sender, args) => StartPlay(SceneItem.None));
-        var clearBuilt = interactions.DropDownItems.Add("收起手堆的雪人", null, (sender, args) =>
+        var roll = interactions.DropDownItems.Add("Roll a snowball…", null, (sender, args) => StartPlay(SceneItem.Snowball));
+        var plow = interactions.DropDownItems.Add("Drive the snowplow", null, (sender, args) => menu.BeginInvoke(new Action(StartSnowplow)));
+        var move = interactions.DropDownItems.Add("Move decorations…", null, (sender, args) => StartPlay(SceneItem.None));
+        var clearBuilt = interactions.DropDownItems.Add("Remove built snowmen", null, (sender, args) =>
         {
             settings.BuiltSnowmen.Clear();
             settings.StackBase = settings.StackMiddle = 0;
@@ -209,24 +209,24 @@ internal sealed partial class SnowApplication : ApplicationContext
             if (args.CloseReason == ToolStripDropDownCloseReason.Keyboard) plowEscapeDown = true;
         };
         menu.Items.Add(new ToolStripSeparator());
-        var preferences = new ToolStripMenuItem("设置", menuIcons[MenuSymbol.Settings]);
-        preferences.DropDownItems.Add(Choice("积雪厚度", SnowDepthNames, () => settings.SnowDepthLevel, v =>
+        var preferences = new ToolStripMenuItem("Settings", menuIcons[MenuSymbol.Settings]);
+        preferences.DropDownItems.Add(Choice("Snow depth", SnowDepthNames, () => settings.SnowDepthLevel, v =>
         {
             settings.SnowDepthLevel = v;
             foreach (var layer in layers) layer.Floor.SetGroundMaxDepth(settings.GroundSnowDepth);
         }));
-        preferences.DropDownItems.Add(Check("铲雪车可撞散雪人", () => settings.PlowBreaksSnowmen, v => settings.PlowBreaksSnowmen = v));
-        preferences.DropDownItems.Add(Check("全屏时自动隐藏", () => settings.HideFullscreen, v => settings.HideFullscreen = v));
-        var highFps = Check("高帧率", () => settings.HighFps, v => settings.HighFps = v);
-        highFps.ToolTipText = "开启时按屏幕刷新率和实际绘制负载调节。关闭时动画最高 30 帧/秒。";
+        preferences.DropDownItems.Add(Check("Snowplow can knock down snowmen", () => settings.PlowBreaksSnowmen, v => settings.PlowBreaksSnowmen = v));
+        preferences.DropDownItems.Add(Check("Hide in full screen", () => settings.HideFullscreen, v => settings.HideFullscreen = v));
+        var highFps = Check("High frame rate", () => settings.HighFps, v => settings.HighFps = v);
+        highFps.ToolTipText = "On: follows the refresh rate and drawing load. Off: up to 30 fps.";
         preferences.DropDownItems.Add(highFps);
         if (!hosted)
         {
-            var autostart = new ToolStripMenuItem("开机启动") { Checked = Settings.AutoStart };
+            var autostart = new ToolStripMenuItem("Start with Windows") { Checked = Settings.AutoStart };
             autostart.Click += (sender, args) => { Settings.AutoStart = !autostart.Checked; autostart.Checked = Settings.AutoStart; };
             preferences.DropDownItems.Add(autostart);
             preferences.DropDownItems.Add(new ToolStripSeparator());
-            preferences.DropDownItems.Add(Check("自动更新", () => settings.AutoUpdate, v => settings.AutoUpdate = v));
+            preferences.DropDownItems.Add(Check("Automatic updates", () => settings.AutoUpdate, v => settings.AutoUpdate = v));
             checkUpdate.ShortcutKeyDisplayString = "v" + AppUpdate.Current.ToString(3);
             checkUpdate.Click += (sender, args) =>
             {
@@ -236,9 +236,9 @@ internal sealed partial class SnowApplication : ApplicationContext
             preferences.DropDownItems.Add(checkUpdate);
         }
         preferences.DropDownItems.Add(new ToolStripSeparator());
-        preferences.DropDownItems.Add("开源许可", null, (sender, args) => ShowLicense());
+        preferences.DropDownItems.Add("Open-source licenses", null, (sender, args) => ShowLicense());
         menu.Items.Add(preferences);
-        if (!hosted) menu.Items.Add("退出", menuIcons[MenuSymbol.Exit], (sender, args) => ExitThread());
+        if (!hosted) menu.Items.Add("Quit", menuIcons[MenuSymbol.Exit], (sender, args) => ExitThread());
         TrayMenuStyle.Apply(menu);
         return menu;
     }
@@ -248,7 +248,7 @@ internal sealed partial class SnowApplication : ApplicationContext
         var assembly = typeof(SnowApplication).Assembly;
         using (var notice = new StreamReader(assembly.GetManifestResourceStream("NOTICE")))
         using (var license = new StreamReader(assembly.GetManifestResourceStream("LICENSE")))
-        using (var dialog = new Form { Text = "开源许可 · 圣诞桌面", ClientSize = new Size(570, 420),
+        using (var dialog = new Form { Text = "Open-source licenses · Christmas Desktop", ClientSize = new Size(570, 420),
             StartPosition = FormStartPosition.CenterScreen, MinimizeBox = false })
         {
             dialog.Controls.Add(new TextBox { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true,
@@ -262,26 +262,26 @@ internal sealed partial class SnowApplication : ApplicationContext
     {
         if (!checkUpdate.Enabled || closing) return;
         checkUpdate.Enabled = false;
-        checkUpdate.Text = "正在检查更新…";
+        checkUpdate.Text = "Checking for updates…";
         try
         {
             var update = await Task.Run(() => AppUpdate.Check());
             if (closing || (!manual && !settings.AutoUpdate)) return;
             pendingUpdate = update;
             if (manual || update != null)
-                tray.ShowBalloonTip(4000, "圣诞桌面", update == null ? "当前已是最新版本。" :
-                    "新版已下载。" + (settings.AutoUpdate ? "退出时会自动安装，也可以在托盘设置中立即重启更新。" : "可在托盘设置中重启更新。"), ToolTipIcon.Info);
+                tray.ShowBalloonTip(4000, "Christmas Desktop", update == null ? "You're up to date." :
+                    "The new version is downloaded. " + (settings.AutoUpdate ? "It installs when you quit, or restart from the tray settings to update now." : "Restart from the tray settings to update."), ToolTipIcon.Info);
         }
         catch (Exception error)
         {
-            if (manual && !closing) tray.ShowBalloonTip(5000, "暂时无法更新", error.Message, ToolTipIcon.Info);
+            if (manual && !closing) tray.ShowBalloonTip(5000, "Can't update right now", error.Message, ToolTipIcon.Info);
         }
         finally
         {
             if (!closing)
             {
                 checkUpdate.Enabled = true;
-                checkUpdate.Text = pendingUpdate == null ? "检查更新…" : "重启并更新至 " + pendingUpdate.Version.ToString(3);
+                checkUpdate.Text = pendingUpdate == null ? "Check for updates…" : "Restart and update to " + pendingUpdate.Version.ToString(3);
             }
         }
     }
@@ -291,9 +291,9 @@ internal sealed partial class SnowApplication : ApplicationContext
         try { pendingUpdate.InstallOnExit(restart); installing = true; return true; }
         catch (Exception error)
         {
-            if (restart) tray.ShowBalloonTip(5000, "更新未能启动", error.Message, ToolTipIcon.Info);
+            if (restart) tray.ShowBalloonTip(5000, "The update couldn't start", error.Message, ToolTipIcon.Info);
             pendingUpdate = null;
-            checkUpdate.Text = "检查更新…";
+            checkUpdate.Text = "Check for updates…";
             return false;
         }
     }
@@ -333,7 +333,7 @@ internal sealed partial class SnowApplication : ApplicationContext
         else snow.Scene.Placing(true, target == SceneItem.Tree);
         if (play.Arm()) return;
         EndPlay(false);
-        if (tray != null) tray.ShowBalloonTip(3000, "圣诞桌面", "这次未能进入互动，请重新选择托盘动作。", ToolTipIcon.Info);
+        if (tray != null) tray.ShowBalloonTip(3000, "Christmas Desktop", "Couldn't start that. Choose the action again from the tray.", ToolTipIcon.Info);
     }
 
     private void StartSnowplow()
@@ -534,7 +534,7 @@ internal sealed partial class SnowApplication : ApplicationContext
         }
         if (pause != null)
         {
-            pause.Text = timer.Enabled ? "暂停下雪" : "继续下雪";
+            pause.Text = timer.Enabled ? "Pause snow" : "Resume snow";
             pause.Image = menuIcons[timer.Enabled ? MenuSymbol.Pause : MenuSymbol.Resume];
         }
     }

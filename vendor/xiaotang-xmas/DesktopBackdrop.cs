@@ -144,7 +144,7 @@ internal sealed class DesktopSnowLayer : NativeWindow, IDisposable
 
         CreateHandle(new CreateParams
         {
-            Parent = desktop.Parent, Caption = "圣诞桌面飘雪层",
+            Parent = desktop.Parent, Caption = "Christmas Desktop snow",
             X = position.X, Y = position.Y, Width = bounds.Width, Height = bounds.Height,
             Style = 0x40000000, ExStyle = 0x080800a0
         });

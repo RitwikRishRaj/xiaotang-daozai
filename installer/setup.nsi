@@ -272,7 +272,7 @@ Section "Install"
       Sleep 200
       Goto write_program
     ${EndIf}
-    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "无法写入岛仔主程序。请关闭占用文件的程序，确认安装目录可写后重试。" /SD IDCANCEL IDRETRY retry_program
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Couldn't write the Daozai program. Close any app using the file, check that the install folder is writable, then retry." /SD IDCANCEL IDRETRY retry_program
     Abort
   program_ready:
   SetOverwrite on

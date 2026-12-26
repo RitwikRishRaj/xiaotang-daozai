@@ -60,6 +60,12 @@ pub(crate) enum SmartShelf {
 }
 
 fn appointment(text: &str, now: NaiveDateTime) -> (String, Option<String>) {
+    // English edition: English screenshots go through the English date reader.
+    if crate::locale::is_english() && !text.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)) {
+        let draft = crate::office::input::english::parse_lines(text, now);
+        let due = draft.due.filter(|due| *due > now).map(|due| due.format("%Y-%m-%d %H:%M").to_string());
+        return (draft.title.chars().take(96).collect(), due);
+    }
     // 截图里常有手机状态栏的时间，优先取带日期、开场或相对时间的一行。
     // OCR 合并空格后，「12-20 时间」中的「20时」不是时刻。
     let time = Regex::new(r"(?:^|[^0-9])([0-9]{1,2})(?:[:：]([0-9]{2})|[点时](半|[0-9]{1,2})|点|时(?:$|[^间]))").unwrap();

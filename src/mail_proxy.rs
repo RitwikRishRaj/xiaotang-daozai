@@ -42,7 +42,7 @@ fn connection_error(host:&str,port:u16,e:&io::Error)->String {
         (_,Some(11001|11004))=>crate::tr!("无法解析服务器地址，请核对主机名和 DNS","Cannot resolve the server. Check the hostname and DNS"),
         _=>crate::tr!("无法连接邮件服务器，请检查网络或代理","Cannot reach the mail server. Check the network or proxy"),
     };
-    format!("{hint}（{host}:{port}） · {e}")
+    crate::tr!("{hint}（{host}:{port}） · {e}", "{hint} ({host}:{port}) · {e}";)
 }
 
 pub(super) fn tls_error(port:u16,detail:&str)->String {

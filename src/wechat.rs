@@ -187,7 +187,7 @@ impl TrayLog {
         let directory=crate::model::config_dir().join("diagnostics");
         let saved=std::fs::create_dir_all(&directory).and_then(|_|std::fs::write(directory.join("wechat-tray.log"),self.0.join("\n")+"\n")).is_ok();
         if code=="T3" {return crate::tr!("微信托盘不可用（T3），可试「快捷键优先」", "WeChat tray unavailable (T3). Set a shortcut in Settings.").into();}
-        if saved {format!("未能唤起微信（{code}），请从托盘打开；诊断已记录")} else {format!("未能唤起微信（{code}），请从托盘打开")}
+        if saved {crate::tr!("未能唤起微信（{code}），请从托盘打开；诊断已记录", "Couldn't open WeChat ({code}); open it from the system tray; diagnostics saved";)} else {crate::tr!("未能唤起微信（{code}），请从托盘打开", "Couldn't open WeChat ({code}); open it from the system tray";)}
     }
 }
 
@@ -465,7 +465,7 @@ fn open_wechat_from_tray_impl(unread:Unread,shortcut_sent:bool)->Result<(),Strin
         if let Some(result)=finish_shortcut(&mut log){return result;}
         let _=SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         let _=CoInitializeEx(None,COINIT_MULTITHREADED);
-        let Some(account)=tray_account(unread.pid,&paths,&mut log) else {return Err(log.fail("T1","未找到该账号的微信托盘窗口"));};
+        let Some(account)=tray_account(unread.pid,&paths,&mut log) else {return Err(log.fail("T1",crate::tr!("未找到该账号的微信托盘窗口", "No WeChat tray window found for this account")));};
         // 系统可能报告了图标位置，却不向无障碍接口提供对应的按钮（#626）。
         // 只还原本条提醒对应的隐藏主窗，仍以同一账号实际到达前台为准。
         let missing_button=|log:&mut TrayLog,code:&str,reason:&str|{
@@ -476,7 +476,7 @@ fn open_wechat_from_tray_impl(unread:Unread,shortcut_sent:bool)->Result<(),Strin
             }
             Err(log.fail(code,reason))
         };
-        let Ok(ui)=CoCreateInstance::<_,IUIAutomation>(&CUIAutomation8,None,CLSCTX_INPROC_SERVER) else {return Err(log.fail("T2","无法创建系统无障碍接口"));};
+        let Ok(ui)=CoCreateInstance::<_,IUIAutomation>(&CUIAutomation8,None,CLSCTX_INPROC_SERVER) else {return Err(log.fail("T2",crate::tr!("无法创建系统无障碍接口", "Could not create the system accessibility interface")));};
         // 新系统的任务栏较复杂，800ms 可能来不及遍历完。
         if let Ok(timed)=ui.cast::<IUIAutomation2>(){let _=timed.SetConnectionTimeout(2500);let _=timed.SetTransactionTimeout(2500);}
         let Ok(all)=ui.CreateTrueCondition() else {return Err(log.fail("T2",crate::tr!("无障碍查询条件创建失败", "Failed to create the accessibility query condition")));};
@@ -607,8 +607,8 @@ fn open_wechat_from_tray_impl(unread:Unread,shortcut_sent:bool)->Result<(),Strin
             }
             return confirmed(account.pid,&mut log);
         };
-        let Some(icon)=tray_rect(host,id) else {return missing_button(&mut log,"T1","系统未报告托盘图标位置");};
-        log.step(format!("图标位置：{}",show_rect(icon)));
+        let Some(icon)=tray_rect(host,id) else {return missing_button(&mut log,"T1",crate::tr!("系统未报告托盘图标位置", "The system didn't report a tray icon position"));};
+        log.step(crate::tr!("图标位置：{}", "Icon position: {}";show_rect(icon)));
         let was_open=overflow_open().is_some();
         if let Some(overflow)=overflow_open(){
             if let Some(button)=button_at(overflow,icon,&mut log){

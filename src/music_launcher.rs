@@ -89,6 +89,8 @@ fn discover(ctx: &egui::Context) -> Vec<Player> {
             CoTaskMemFree(Some(raw.0.cast()));
             let Ok(id) = id else { continue };
             let Some(index) = player_index(&id) else { continue };
+            // English edition: only the international players (Apple Music, Spotify) are suggested.
+            if crate::locale::is_english() && index < 6 { continue; }
             if players.iter().any(|p: &Player| p.index == index) { continue; }
             let target = PathBuf::from(format!(r"shell:AppsFolder\{id}"));
             let icon = crate::icons::app_icon(&target).map(|image| {
@@ -142,7 +144,7 @@ pub(crate) fn browse()->Result<Option<Candidate>,&'static str>{
     #[cfg(windows)]
     return crate::system::pick_plugin_app().map_err(|_|crate::tr!("无法打开文件选择窗口","Could not open the file picker"))?.map(from_file).transpose();
     #[cfg(not(windows))]
-    Err("仅支持 Windows")
+    Err(crate::tr!("仅支持 Windows", "Windows only"))
 }
 
 impl Launcher {

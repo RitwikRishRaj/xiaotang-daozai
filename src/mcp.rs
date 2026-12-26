@@ -17,7 +17,6 @@ use std::{
 const MAX_FRAME: u64 = 128 * 1024;
 const CALL_TIMEOUT: Duration = Duration::from_secs(2);
 const SOCKET_TIMEOUT: Duration = Duration::from_secs(3);
-const INACTIVE: &str = "请启动岛仔，并在「设置 → 通用 → MCP 接入」启用服务。";
 const PROTOCOL: &str = "2025-11-25";
 type Outcome = Result<Value, String>;
 
@@ -83,7 +82,7 @@ impl App {
                 self.mcp_calendar(args),
             Request::FocusTimer(args) if self.settings.mcp.focus_control && self.module_on(FOCUS_PAGE) =>
                 self.mcp_focus(args),
-            _ => Err("对应功能或 AI 接入权限已关闭。".into()),
+            _ => Err(crate::tr!("对应功能或 AI 接入权限已关闭。", "This feature or its AI access permission is turned off.").into()),
         }
     }
 
@@ -91,13 +90,13 @@ impl App {
         let text = args.text.replace(['\n', '\r'], " ");
         let text = text.trim();
         if text.is_empty() || text.chars().count() > 300 || text.chars().any(char::is_control) {
-            return Err("待办内容应为 1–300 个可显示字符。".into());
+            return Err(crate::tr!("待办内容应为 1–300 个可显示字符。", "Task text must be 1–300 printable characters.").into());
         }
         if args.request_id.as_ref().is_some_and(|id| {
             id.is_empty() || id.len() > 80
                 || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
         }) {
-            return Err("request_id 应为 1–80 个英文字母、数字、连字符、下划线或点。".into());
+            return Err(crate::tr!("request_id 应为 1–80 个英文字母、数字、连字符、下划线或点。", "request_id must be 1–80 letters, digits, hyphens, underscores or dots.").into());
         }
         if let Some(id) = &args.request_id {
             if let Some(item) = self.todos.items.iter().find(|item| item.request_id.as_ref() == Some(id)) {
@@ -108,9 +107,9 @@ impl App {
             let time = NaiveDateTime::parse_from_str(value, "%Y-%m-%d %H:%M")
                 .ok().filter(|time| time.format("%Y-%m-%d %H:%M").to_string() == value)
                 .and_then(|time| Local.from_local_datetime(&time).single())
-                .ok_or("提醒时间应是有效的本机时间，格式为 YYYY-MM-DD HH:MM。")?;
+                .ok_or(crate::tr!("提醒时间应是有效的本机时间，格式为 YYYY-MM-DD HH:MM。", "The reminder must be a valid local time in the format YYYY-MM-DD HH:MM."))?;
             if time <= Local::now() {
-                return Err("提醒时间已经过了，请提供未来的时间。");
+                return Err(crate::tr!("提醒时间已经过了，请提供未来的时间。", "That reminder time has passed. Provide a future time."));
             }
             Ok(value.to_owned())
         }).transpose()?;
@@ -121,7 +120,7 @@ impl App {
         self.todos.items.push(item);
         if self.todos.try_save().is_err() {
             self.todos.items.pop();
-            return Err("无法保存待办，请检查数据目录。".into());
+            return Err(crate::tr!("无法保存待办，请检查数据目录。", "Couldn't save the task. Check the data folder.").into());
         }
         Ok(result)
     }
@@ -130,7 +129,7 @@ impl App {
         let day = match args.date {
             Some(date) => NaiveDate::parse_from_str(&date, "%Y-%m-%d")
                 .ok().filter(|d| d.format("%Y-%m-%d").to_string() == date)
-                .ok_or("日程日期格式为 YYYY-MM-DD。")?,
+                .ok_or(crate::tr!("日程日期格式为 YYYY-MM-DD。", "The calendar date must be in the format YYYY-MM-DD."))?,
             None => Local::now().date_naive(),
         };
         let entries = self.calendar_entries(day);
@@ -150,7 +149,7 @@ impl App {
     fn mcp_focus(&mut self, args: FocusArgs) -> Outcome {
         if let Some(minutes) = args.minutes {
             if args.action != FocusAction::Start || !(1..=180).contains(&minutes) {
-                return Err("仅 start 可带 minutes，范围为 1–180。".into());
+                return Err(crate::tr!("仅 start 可带 minutes，范围为 1–180。", "Only start accepts minutes, from 1 to 180.").into());
             }
             self.pomo.phase = Phase::Focus;
             self.pomo.reset_remaining((minutes * 60) as f32);
@@ -213,7 +212,7 @@ impl Bridge {
         let address = listener.local_addr()?;
         let mut secret = [0u8; 32];
         ring::rand::SecureRandom::fill(&ring::rand::SystemRandom::new(), &mut secret)
-            .map_err(|_| io::Error::other("无法生成本机 MCP 凭据"))?;
+            .map_err(|_| io::Error::other(crate::tr!("无法生成本机 MCP 凭据", "Couldn't create local MCP credentials")))?;
         let token = secret.iter().map(|b| format!("{b:02x}")).collect::<String>();
         let path = endpoint_path();
         fs::create_dir_all(model::config_dir())?;
@@ -260,7 +259,7 @@ impl Host {
                 match Bridge::start(ctx.clone()) {
                     Ok(bridge) => Some(bridge),
                     Err(_) => {
-                        app.say("AI 接入启动失败，请重新启用权限。");
+                        app.say(crate::tr!("AI 接入启动失败，请重新启用权限。", "Couldn't start AI access. Turn the permissions on again."));
                         None
                     }
                 }
@@ -270,9 +269,9 @@ impl Host {
         }
         if let Some(pending) = self.bridge.as_ref().and_then(|bridge| bridge.receiver.try_recv().ok()) {
             let result = if screen_locked {
-                Err("请解锁 Windows 后重试。".into())
+                Err(crate::tr!("请解锁 Windows 后重试。", "Unlock Windows and try again.").into())
             } else if Instant::now() >= pending.expires {
-                Err("岛仔响应超时，请重试。".into())
+                Err(crate::tr!("岛仔响应超时，请重试。", "Daozai took too long to respond. Try again.").into())
             } else {
                 app.handle_mcp(pending.request)
             };
@@ -295,7 +294,7 @@ fn read_frame(reader: &mut impl BufRead, bytes: &mut Vec<u8>) -> io::Result<bool
     bytes.clear();
     let size = reader.take(MAX_FRAME + 1).read_until(b'\n', bytes)?;
     if size as u64 > MAX_FRAME {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "MCP 消息过长"));
+        return Err(io::Error::new(io::ErrorKind::InvalidData, crate::tr!("MCP 消息过长", "MCP message too long")));
     }
     Ok(size != 0)
 }
@@ -306,13 +305,13 @@ fn handle_bridge(mut stream: TcpStream, token: &str, sender: &mpsc::SyncSender<P
     read_frame(&mut BufReader::new(&mut stream), &mut bytes)?;
     let envelope: Envelope = serde_json::from_slice(&bytes)?;
     if envelope.token != token {
-        return Err(io::Error::new(io::ErrorKind::PermissionDenied, "本机 MCP 凭据无效"));
+        return Err(io::Error::new(io::ErrorKind::PermissionDenied, crate::tr!("本机 MCP 凭据无效", "Invalid local MCP credentials")));
     }
     let (reply, result) = mpsc::channel();
     sender.try_send(Pending { request: envelope.request, expires: Instant::now() + CALL_TIMEOUT, reply })
-        .map_err(|_| io::Error::other("岛仔正忙"))?;
+        .map_err(|_| io::Error::other(crate::tr!("岛仔正忙", "Daozai is busy")))?;
     ctx.request_repaint_of(egui::ViewportId::ROOT);
-    let response = result.recv_timeout(CALL_TIMEOUT).unwrap_or_else(|_| Err("岛仔响应超时，请重试。".into()));
+    let response = result.recv_timeout(CALL_TIMEOUT).unwrap_or_else(|_| Err(crate::tr!("岛仔响应超时，请重试。", "Daozai took too long to respond. Try again.").into()));
     write_frame(&mut stream, &response)
 }
 
@@ -333,7 +332,7 @@ fn call_island(request: Request) -> Outcome {
         read_frame(&mut BufReader::new(stream), &mut bytes)?;
         Ok(serde_json::from_slice(&bytes)?)
     }
-    send(request).unwrap_or_else(|_| Err(INACTIVE.into()))
+    send(request).unwrap_or_else(|_| Err(crate::tr!("请启动岛仔，并在「设置 → 通用 → MCP 接入」启用服务。", "Start Daozai and turn on the service in Settings → General → MCP access.").into()))
 }
 
 pub(crate) fn client_config(codex: bool) -> String {
@@ -348,20 +347,20 @@ pub(crate) fn client_config(codex: bool) -> String {
 
 fn tool_list() -> Value {
     json!({"tools": [
-        {"name":"add_todo", "description":"在岛仔新增待办。可设本机时间的到期提醒。",
+        {"name":"add_todo", "description":crate::tr!("在岛仔新增待办。可设本机时间的到期提醒。", "Add a task to Daozai, with an optional due reminder in local time."),
          "inputSchema":{"type":"object","additionalProperties":false,"required":["text"],"properties":{
              "text":{"type":"string","minLength":1,"maxLength":300},
-             "remind_at":{"type":"string","description":"可选。未来的本机时间，格式 YYYY-MM-DD HH:MM。"},
-             "request_id":{"type":"string","maxLength":80,"description":"可选。逻辑请求的唯一 ID，重试时复用以避免重复添加。"}
+             "remind_at":{"type":"string","description":crate::tr!("可选。未来的本机时间，格式 YYYY-MM-DD HH:MM。", "Optional. A future local time in the format YYYY-MM-DD HH:MM.")},
+             "request_id":{"type":"string","maxLength":80,"description":crate::tr!("可选。逻辑请求的唯一 ID，重试时复用以避免重复添加。", "Optional. A unique ID for this request. Reuse it when retrying to avoid adding the task twice.")}
          }}, "annotations":{"readOnlyHint":false,"destructiveHint":false,"openWorldHint":false}},
-        {"name":"list_calendar", "description":"查询岛仔已加载的本机日程、同步日历和邮件邀请，默认今天。只查询当前缓存。",
+        {"name":"list_calendar", "description":crate::tr!("查询岛仔已加载的本机日程、同步日历和邮件邀请，默认今天。只查询当前缓存。", "List local events, synced calendars and email invitations already loaded in Daozai. Defaults to today. Reads the current cache only."),
          "inputSchema":{"type":"object","additionalProperties":false,"properties":{
-             "date":{"type":"string","description":"本机日期，格式 YYYY-MM-DD，省略时查询今天。"}
+             "date":{"type":"string","description":crate::tr!("本机日期，格式 YYYY-MM-DD，省略时查询今天。", "Local date in the format YYYY-MM-DD. Defaults to today.")}
          }}, "annotations":{"readOnlyHint":true,"openWorldHint":false}},
-        {"name":"focus_timer", "description":"查看、开始或继续、暂停、重置岛仔当前的番茄计时。start 带 minutes 会开始一轮新的专注。",
+        {"name":"focus_timer", "description":crate::tr!("查看、开始或继续、暂停、重置岛仔当前的番茄计时。start 带 minutes 会开始一轮新的专注。", "Check, start or resume, pause, or reset Daozai's focus timer. start with minutes begins a new focus session."),
          "inputSchema":{"type":"object","additionalProperties":false,"required":["action"],"properties":{
              "action":{"type":"string","enum":["status","start","pause","reset"]},
-             "minutes":{"type":"integer","minimum":1,"maximum":180,"description":"可选，仅用于 start。"}
+             "minutes":{"type":"integer","minimum":1,"maximum":180,"description":crate::tr!("可选，仅用于 start。", "Optional. Only for start.")}
          }}, "annotations":{"readOnlyHint":false,"destructiveHint":false,"openWorldHint":false}}
     ]})
 }
@@ -372,8 +371,8 @@ fn tool_call(params: &Value, dispatch: impl FnOnce(Request) -> Outcome) -> Value
         Some("add_todo") => serde_json::from_value(args).map(Request::AddTodo),
         Some("list_calendar") => serde_json::from_value(args).map(Request::ListCalendar),
         Some("focus_timer") => serde_json::from_value(args).map(Request::FocusTimer),
-        _ => return json!({"content":[{"type":"text","text":"未知的岛仔工具。"}],"isError":true}),
-    }.map_err(|_| "工具参数无效，请核对参数名、值和类型。".to_owned()).and_then(dispatch);
+        _ => return json!({"content":[{"type":"text","text":crate::tr!("未知的岛仔工具。", "Unknown Daozai tool.")}],"isError":true}),
+    }.map_err(|_| crate::tr!("工具参数无效，请核对参数名、值和类型。", "Invalid tool arguments. Check their names, values and types.").to_owned()).and_then(dispatch);
     match outcome {
         Ok(value) => json!({"content":[{"type":"text","text":value.to_string()}],"structuredContent":value}),
         Err(message) => json!({"content":[{"type":"text","text":message}],"isError":true}),
@@ -417,7 +416,7 @@ impl Session {
                     _ => PROTOCOL,
                 };
                 json!({"protocolVersion":version, "capabilities":{"tools":{}},
-                       "serverInfo":{"name":"daozai","title":"岛仔","version":env!("CARGO_PKG_VERSION")}})
+                       "serverInfo":{"name":"daozai","title":crate::tr!("岛仔", "Daozai"),"version":env!("CARGO_PKG_VERSION")}})
             }
             "ping" => json!({}),
             "tools/list" if self.ready => tool_list(),

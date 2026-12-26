@@ -342,7 +342,7 @@ pub(crate) fn validate_text(path: impl std::fmt::Display, text: &str, max: usize
     if valid_text(text, max) {
         return Ok(());
     }
-    Err(format!("{path} 共 {} 字，需 1 至 {max} 字，不能只含空白或包含控制字符", text.chars().count()))
+    Err(crate::tr!("{path} 共 {} 字，需 1 至 {max} 字，不能只含空白或包含控制字符", "{path} has {} characters; it needs 1 to {max}, not only spaces, and no control characters"; text.chars().count()))
 }
 
 impl PluginStatus {
@@ -354,7 +354,7 @@ impl PluginStatus {
     pub(crate) fn validate(&self) -> Result<(), String> {
         fn limit(field: &str, count: usize, max: usize) -> Result<(), String> {
             if count > max {
-                return Err(format!("status.{field} 共 {count} 项，最多 {max} 项"));
+                return Err(crate::tr!("status.{field} 共 {count} 项，最多 {max} 项", "status.{field} has {count} entries; the maximum is {max}";));
             }
             Ok(())
         }
@@ -363,7 +363,7 @@ impl PluginStatus {
         if let Some(text) = &self.summary { validate_text("status.summary", text, 120)?; }
         if let Some(text) = &self.alert { validate_text("status.alert", text, 120)?; }
         if self.progress_pct.is_some_and(|pct| !(0.0..=100.0).contains(&pct)) {
-            return Err("status.progress_pct 需在 0 至 100 之间".into());
+            return Err(crate::tr!("status.progress_pct 需在 0 至 100 之间", "status.progress_pct must be between 0 and 100").into());
         }
         limit("metrics", self.metrics.len(), 6)?;
         for (i, metric) in self.metrics.iter().enumerate() {
@@ -373,14 +373,14 @@ impl PluginStatus {
         limit("actions", self.actions.len(), 3)?;
         for (i, action) in self.actions.iter().enumerate() {
             if !valid_control_id(&action.id) || self.actions[..i].iter().any(|other| other.id == action.id) {
-                return Err(format!("status.actions[{i}].id 格式无效或重复"));
+                return Err(crate::tr!("status.actions[{i}].id 格式无效或重复", "status.actions[{i}].id is invalid or repeated";));
             }
             validate_text(format_args!("status.actions[{i}].label"), &action.label, 6)?;
             if !valid_host_action(action.open.as_deref(), action.copy.as_deref()) {
-                return Err(format!("status.actions[{i}] 的 open 或 copy 无效，两者不能同时使用"));
+                return Err(crate::tr!("status.actions[{i}] 的 open 或 copy 无效，两者不能同时使用", "status.actions[{i}] has an invalid open or copy; use only one of them";));
             }
             if action.interaction.as_ref().is_some_and(|v| action.open.is_some() || action.copy.is_some() || !v.valid()) {
-                return Err(format!("status.actions[{i}].interaction 无效，不能与 open 或 copy 同用"));
+                return Err(crate::tr!("status.actions[{i}].interaction 无效，不能与 open 或 copy 同用", "status.actions[{i}].interaction is invalid; it cannot be combined with open or copy";));
             }
         }
         limit("items", self.items.len(), MAX_ITEMS)?;
@@ -388,48 +388,48 @@ impl PluginStatus {
             validate_text(format_args!("status.items[{i}].label"), &item.label, 28)?;
             if let Some(text) = &item.detail { validate_text(format_args!("status.items[{i}].detail"), text, 80)?; }
             if item.action.as_deref().is_some_and(|id| !valid_control_id(id)) {
-                return Err(format!("status.items[{i}].action 格式无效"));
+                return Err(crate::tr!("status.items[{i}].action 格式无效", "status.items[{i}].action is invalid";));
             }
             if !valid_host_action(item.open.as_deref(), item.copy.as_deref()) {
-                return Err(format!("status.items[{i}] 的 open 或 copy 无效，两者不能同时使用"));
+                return Err(crate::tr!("status.items[{i}] 的 open 或 copy 无效，两者不能同时使用", "status.items[{i}] has an invalid open or copy; use only one of them";));
             }
         }
         limit("fields", self.fields.len(), 3)?;
         for (i, field) in self.fields.iter().enumerate() {
             if !valid_control_id(&field.key) || self.fields[..i].iter().any(|other| other.key == field.key) {
-                return Err(format!("status.fields[{i}].key 格式无效或重复"));
+                return Err(crate::tr!("status.fields[{i}].key 格式无效或重复", "status.fields[{i}].key is invalid or repeated";));
             }
             validate_text(format_args!("status.fields[{i}].label"), &field.label, 28)?;
             if !(1..=200).contains(&field.max) {
-                return Err(format!("status.fields[{i}].max 为 {}，需在 1 至 200 之间", field.max));
+                return Err(crate::tr!("status.fields[{i}].max 为 {}，需在 1 至 200 之间", "status.fields[{i}].max is {}; it must be between 1 and 200"; field.max));
             }
             if let Some(value) = field.value.as_ref().filter(|value| !field.accepts(value)) {
-                return Err(format!("status.fields[{i}].value 共 {} 字，最多 {} 字，请检查换行和控制字符", value.chars().count(), field.max));
+                return Err(crate::tr!("status.fields[{i}].value 共 {} 字，最多 {} 字，请检查换行和控制字符", "status.fields[{i}].value has {} characters; the maximum is {}. Check for line breaks and control characters"; value.chars().count(), field.max));
             }
         }
         if let Some(series) = &self.series {
             if !(2..=48).contains(&series.len()) || !series.iter().all(|value| value.is_finite()) {
-                return Err(format!("status.series 共 {} 项，需 2 至 48 个有限数值", series.len()));
+                return Err(crate::tr!("status.series 共 {} 项，需 2 至 48 个有限数值", "status.series has {} values; it needs 2 to 48 finite numbers"; series.len()));
             }
         }
         if let Some(label) = &self.series_label {
-            if self.series.is_none() { return Err("status.series_label 需要同时提供 status.series".into()); }
+            if self.series.is_none() { return Err(crate::tr!("status.series_label 需要同时提供 status.series", "status.series_label requires status.series").into()); }
             validate_text("status.series_label", label, 12)?;
         }
         limit("counter", self.counter.len(), MAX_REALTIME)?;
         limit("clock", self.clock.len(), MAX_REALTIME)?;
         limit("countdown", self.countdown.len(), MAX_REALTIME)?;
         if let Some(i) = self.counter.iter().position(|v| !v.valid()) {
-            return Err(format!("status.counter[{i}] 参数无效，请检查数值、时间和显示格式"));
+            return Err(crate::tr!("status.counter[{i}] 参数无效，请检查数值、时间和显示格式", "status.counter[{i}] is invalid. Check its value, time and display format";));
         }
         if let Some(i) = self.clock.iter().position(|v| !v.valid()) {
-            return Err(format!("status.clock[{i}] 参数无效，请检查标签、时区和显示格式"));
+            return Err(crate::tr!("status.clock[{i}] 参数无效，请检查标签、时区和显示格式", "status.clock[{i}] is invalid. Check its label, time zone and display format";));
         }
         if let Some(i) = self.countdown.iter().position(|v| !v.valid()) {
-            return Err(format!("status.countdown[{i}] 参数无效，请检查标签和目标时间"));
+            return Err(crate::tr!("status.countdown[{i}] 参数无效，请检查标签和目标时间", "status.countdown[{i}] is invalid. Check its label and target time";));
         }
         if let Some(note) = self.note.as_ref().filter(|text| !valid_note(text)) {
-            return Err(format!("status.note 共 {} 字，需 1 至 300 字，不能只含空白或含换行以外的控制字符", note.replace("\r\n", "\n").chars().count()));
+            return Err(crate::tr!("status.note 共 {} 字，需 1 至 300 字，不能只含空白或含换行以外的控制字符", "status.note has {} characters; it needs 1 to 300, not only spaces, and no control characters other than line breaks"; note.replace("\r\n", "\n").chars().count()));
         }
         limit("tags", self.tags.len(), 4)?;
         for (i, tag) in self.tags.iter().enumerate() {
@@ -437,11 +437,11 @@ impl PluginStatus {
         }
         for (field, at) in [("observed_at", self.observed_at), ("expires_at", self.expires_at)] {
             if at.is_some_and(|at| !valid_timestamp(at)) {
-                return Err(format!("status.{field} 需为 0 至 {MAX_TIMESTAMP} 之间的 Unix 秒数"));
+                return Err(crate::tr!("status.{field} 需为 0 至 {MAX_TIMESTAMP} 之间的 Unix 秒数", "status.{field} must be Unix seconds between 0 and {MAX_TIMESTAMP}";));
             }
         }
         if self.observed_at.zip(self.expires_at).is_some_and(|(at, expires)| at > expires) {
-            return Err("status.expires_at 不能早于 status.observed_at".into());
+            return Err(crate::tr!("status.expires_at 不能早于 status.observed_at", "status.expires_at can't be earlier than status.observed_at").into());
         }
         Ok(())
     }

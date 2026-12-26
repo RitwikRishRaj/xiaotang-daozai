@@ -440,7 +440,7 @@ impl App {
         };
         let date_width=c.text(34.0,65.0,&day.format(crate::tr!("%-m月%-d日", "%b %-d")).to_string(),13.0,W::Semibold,theme::WHITE,H::Left);
         c.text(40.0+date_width,65.0,weekday,8.0,W::Regular,accent,H::Left);
-        if let Some(lunar)=crate::lunar_calendar::for_date(day) {
+        if let Some(lunar)=crate::lunar_calendar::for_date(day).filter(|_|!crate::locale::is_english()) {
             draw_calendar_annotation(c,&lunar);
         }
         let month_y=89.0;

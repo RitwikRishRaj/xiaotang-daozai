@@ -120,12 +120,12 @@ try {
     $backupReady = $true
     Invoke-WithFileRetry { [IO.File]::Replace($staged, $target, [NullString]::Value) }
     $replaced = $true
-    if ((Invoke-WithFileRetry { (Get-FileHash -LiteralPath $target).Hash }) -ne $newHash) { throw '更新后的程序校验失败。' }
+    if ((Invoke-WithFileRetry { (Get-FileHash -LiteralPath $target).Hash }) -ne $newHash) { throw 'Could not verify the updated program.' }
     if (-not $NoRestart) {
         $app = Start-Process -FilePath $target -WorkingDirectory $targetDir -WindowStyle Hidden -PassThru
-        if ($app.WaitForExit(2000) -and $app.ExitCode -ne 0) { throw '新版岛仔启动时异常退出。' }
+        if ($app.WaitForExit(2000) -and $app.ExitCode -ne 0) { throw 'The new version quit unexpectedly on launch.' }
     }
-    if (-not [IO.File]::Exists($target)) { throw '更新后的程序已不在原位置。' }
+    if (-not [IO.File]::Exists($target)) { throw 'The updated program is no longer in its folder.' }
 } catch {
     $message = $_.Exception.GetBaseException().Message
     if ($exited) {
@@ -138,7 +138,7 @@ try {
                 try {
                     Assert-PlainPath $backup
                     Invoke-WithFileRetry { [IO.File]::Copy($backup, $restore) }
-                    if ((Invoke-WithFileRetry { (Get-FileHash -LiteralPath $restore).Hash }) -ne $oldHash) { throw '备份校验失败。' }
+                    if ((Invoke-WithFileRetry { (Get-FileHash -LiteralPath $restore).Hash }) -ne $oldHash) { throw 'Could not verify the backup.' }
                     Invoke-WithFileRetry {
                         if ([IO.File]::Exists($target)) { [IO.File]::Replace($restore, $target, [NullString]::Value) }
                         else { [IO.File]::Move($restore, $target) }
@@ -146,16 +146,16 @@ try {
                 } finally { Remove-Item -LiteralPath $restore -Force -ErrorAction SilentlyContinue }
             }
             $original = [IO.File]::Exists($target) -and (-not $backupReady -or (Get-FileHash -LiteralPath $target).Hash -eq $oldHash)
-        } catch { $message += "`r`n恢复失败：$($_.Exception.GetBaseException().Message)" }
+        } catch { $message += "`r`nRestore failed: $($_.Exception.GetBaseException().Message)" }
         if ($original) {
-            $message += "`r`n原版本已保留，可稍后重试。程序位置：$target"
+            $message += "`r`nThe previous version is still available. Try again later. Location: $target"
             if (-not $NoRestart) {
                 try { Start-Process -FilePath $target -WorkingDirectory $targetDir -WindowStyle Hidden }
-                catch { $message += "`r`n无法自动启动，请手动打开岛仔。" }
+                catch { $message += "`r`nCould not start automatically. Open Daozai yourself." }
             }
         } else {
-            $message += "`r`n未能确认原版本，请从官方下载页重新安装到原目录：$targetDir"
-            if ($backupReady -and [IO.File]::Exists($backup)) { $message += "`r`n原版本备份：$backup" }
+            $message += "`r`nCould not confirm the previous version. Reinstall from the download page to: $targetDir"
+            if ($backupReady -and [IO.File]::Exists($backup)) { $message += "`r`nBackup of the previous version: $backup" }
         }
     }
     if ($staged) { Remove-Item -LiteralPath $staged -Force -ErrorAction SilentlyContinue }
@@ -173,7 +173,7 @@ try {
     }
     if ($exited -and -not $NoRestart) {
         Add-Type -AssemblyName System.Windows.Forms
-        [System.Windows.Forms.MessageBox]::Show("更新未完成：$message", '岛仔更新') | Out-Null
+        [System.Windows.Forms.MessageBox]::Show("Update didn't finish: $message", 'Daozai Updater') | Out-Null
     }
     exit 1
 }

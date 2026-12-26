@@ -1043,12 +1043,12 @@ pub(crate) fn shortcut_target(path: &std::path::Path) -> std::result::Result<std
         link.cast::<IPersistFile>()?.Load(PCWSTR(path.as_ptr()), STGM_READ)?;
         link.GetArguments(&mut arguments)?;
         if arguments[0] != 0 {
-            return Err("请选择无启动参数的本机应用快捷方式".into());
+            return Err(crate::tr!("请选择无启动参数的本机应用快捷方式", "Choose a shortcut to a local app without launch arguments").into());
         }
         link.GetPath(&mut target, std::ptr::null_mut(), SLGP_RAWPATH.0 as u32)?;
     }
     let end = target.iter().position(|&code| code == 0).filter(|&end| end > 0)
-        .ok_or_else(|| "快捷方式没有可用的本机目标")?;
+        .ok_or_else(|| crate::tr!("快捷方式没有可用的本机目标", "The shortcut has no usable local target"))?;
     Ok(String::from_utf16(&target[..end])?.into())
 }
 

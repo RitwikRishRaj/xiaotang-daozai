@@ -235,23 +235,23 @@ mod native_crash {
 }
 
 fn panic_details(location: &str, message: &str, graphics: &str, backtrace: impl std::fmt::Display) -> String {
-    let mut details = format!("代码位置：{location}\n");
+    let mut details = daozai::tr!("代码位置：{location}\n", "Code location: {location}\n";);
     if let Some(cause) = present_cause(location, message) {
         // 仅写固定类别，原始错误可能含有应用内容或纹理标签。
         let reason = match cause {
-            "Parent device is lost" => "图形设备丢失",
-            "Not enough memory left." => "图形内存不足",
-            "Surface is invalid" => "呈现表面无效",
-            "Surface is not configured for presentation" => "呈现表面尚未配置",
-            "Surface image is already acquired" => "呈现图像已获取",
-            "Texture has been destroyed" => "呈现纹理已销毁",
-            WGPU_RESOURCE_CREATION_FAILED => "图形资源创建失败",
-            cause if cause.starts_with("Device with '") && cause.ends_with("' label is invalid.") => "图形设备已失效",
-            _ => "未识别的呈现错误",
+            "Parent device is lost" => daozai::tr!("图形设备丢失", "Graphics device lost"),
+            "Not enough memory left." => daozai::tr!("图形内存不足", "Out of graphics memory"),
+            "Surface is invalid" => daozai::tr!("呈现表面无效", "Invalid presentation surface"),
+            "Surface is not configured for presentation" => daozai::tr!("呈现表面尚未配置", "Presentation surface not configured"),
+            "Surface image is already acquired" => daozai::tr!("呈现图像已获取", "Presentation image already acquired"),
+            "Texture has been destroyed" => daozai::tr!("呈现纹理已销毁", "Presentation texture destroyed"),
+            WGPU_RESOURCE_CREATION_FAILED => daozai::tr!("图形资源创建失败", "Graphics resource creation failed"),
+            cause if cause.starts_with("Device with '") && cause.ends_with("' label is invalid.") => daozai::tr!("图形设备已失效", "Graphics device no longer valid"),
+            _ => daozai::tr!("未识别的呈现错误", "Unknown presentation error"),
         };
-        details.push_str(&format!("图形操作：Surface::present\n错误类别：{reason}\n{graphics}"));
+        details.push_str(&daozai::tr!("图形操作：Surface::present\n错误类别：{reason}\n{graphics}", "Graphics operation: Surface::present\nError type: {reason}\n{graphics}";));
     }
-    format!("{details}调用栈：\n{backtrace}")
+    daozai::tr!("{details}调用栈：\n{backtrace}", "{details}Backtrace:\n{backtrace}";)
 }
 
 pub fn install() {

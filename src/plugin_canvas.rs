@@ -648,7 +648,7 @@ impl Budget<'_> {
             && (depth != 1 || raw.id.as_deref().is_none_or(|id| !crate::plugin_status::valid_control_id(id))
                 || !matches!(&kind, Kind::Group { clip: Some(_), .. }) || raw.scroll.is_some())
         {
-            return Err("画布拖动排序需要带有效 ID 和裁剪区域的顶层分组".into());
+            return Err(crate::tr!("画布拖动排序需要带有效 ID 和裁剪区域的顶层分组", "Canvas drag sorting needs a top-level group with a valid ID and a clip area").into());
         }
         let fill = match (raw.fill, raw.color) {
             (None, color) if matches!(kind, Kind::Text { .. }) => color,

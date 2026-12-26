@@ -2005,7 +2005,7 @@ impl RendererWatch {
             let private=daozai::resources::snapshot().map_or(0,|value|value.private_bytes);
             if private>=1536*1024*1024 && daozai::renderer::request_backend_fallback(&format!("{:.1}GB",private as f64/(1u64<<30) as f64)) {
                 self.done=true;
-                return Some(format!("Direct3D 12 内存持续上涨（{} MB），重启后切换渲染方式",private>>20));
+                return Some(daozai::tr!("Direct3D 12 内存持续上涨（{} MB），重启后切换渲染方式", "Direct3D 12 memory kept growing ({} MB); the renderer will be switched after a restart";private>>20));
             }
         }
         if !self.checked.ready(Duration::from_secs(5)) {return None;}

@@ -39,6 +39,7 @@ fn english_ui_draws_no_chinese() {
         let texts = h.shapes.iter().filter(|s| matches!(s.shape, egui::Shape::Text(_))).count();
         assert!(texts > 1, "island page {page} did not open");
         chinese_texts(&h.shapes, &format!("island page {page} ({})", crate::app::PAGE_NAMES[page]), &mut found);
+        assert!(!h.shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.text().starts_with("Lunar"))), "page {page} shows a lunar date");
     }
     h.hover(Pos2::new(900.0, 600.0), 1.0);
     chinese_texts(&h.shapes, "collapsed island", &mut found);
@@ -57,7 +58,7 @@ fn english_ui_draws_no_chinese() {
         };
         *capture.lock().unwrap() = Some(ctx.run(raw, |ctx| (viewport.viewport_ui_cb)(ctx)));
     });
-    for tab in 0..17 {
+    for tab in (0..17).chain([crate::extras::SETTINGS_TAB_TIME_ISLAND]) {
         h.app.settings_tab = tab;
         for _ in 0..3 {let _ = h.ctx.run(Default::default(), |ctx| h.app.settings_ui(ctx, false));}
         if let Some(frame) = output.lock().unwrap().take() {
@@ -67,6 +68,15 @@ fn english_ui_draws_no_chinese() {
 
     crate::locale::set(crate::locale::Language::Chinese);
     assert!(found.is_empty(), "Chinese text in the English UI ({}):\n{}", found.len(), found.join("\n"));
+}
+
+#[test]
+fn english_alert_titles_are_translated() {
+    crate::locale::set(crate::locale::Language::English);
+    let titles = [crate::office::RECAP_TITLE, crate::office::WRAP_TITLE, crate::office::ENDING_TITLE, "新邮件", "会议提醒", "待办到时间了"]
+        .map(crate::app::App::notification_title);
+    crate::locale::set(crate::locale::Language::Chinese);
+    assert!(titles.iter().all(|title| title.is_ascii()), "{titles:?}");
 }
 
 #[test]

@@ -81,7 +81,7 @@ fn prepare_bundled_probe(path: &std::path::Path, bytes: &[u8]) -> std::io::Resul
         let mut actual = Vec::new();
         (&file).take(bytes.len() as u64 + 1).read_to_end(&mut actual)?;
         if actual != bytes {
-            return Err(std::io::Error::other("CPU 采集器校验失败"));
+            return Err(std::io::Error::other(crate::tr!("CPU 采集器校验失败", "Couldn't verify the CPU sensor helper")));
         }
         Ok(file)
     };

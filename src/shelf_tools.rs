@@ -28,14 +28,14 @@ fn output_dir() -> io::Result<PathBuf> {
     use windows::Win32::System::Com::CoTaskMemFree;
     use windows::Win32::UI::Shell::{FOLDERID_Downloads, SHGetKnownFolderPath, KF_FLAG_DEFAULT};
     if std::env::var_os("DAOZAI_DATA_DIR").is_some() {
-        return Ok(crate::model::config_dir().join("岛仔导出"));
+        return Ok(crate::model::config_dir().join(crate::tr!("岛仔导出", "Daozai Exports")));
     }
     unsafe {
         let wide =
             SHGetKnownFolderPath(&FOLDERID_Downloads, KF_FLAG_DEFAULT, None).map_err(io::Error::other)?;
         let path = wide.to_string();
         CoTaskMemFree(Some(wide.0.cast()));
-        Ok(PathBuf::from(path.map_err(io::Error::other)?).join("岛仔导出"))
+        Ok(PathBuf::from(path.map_err(io::Error::other)?).join(crate::tr!("岛仔导出", "Daozai Exports")))
     }
 }
 
@@ -73,7 +73,7 @@ fn archive(files: &[PathBuf], out: &mut BufWriter<File>) -> io::Result<()> {
 
 const MAX_PIXELS: u64 = 24_000_000;
 fn oversized() -> io::Error {
-    io::Error::other("图片过大，请缩小后再试")
+    io::Error::other(crate::tr!("图片过大，请缩小后再试", "The image is too large. Shrink it and try again"))
 }
 
 fn read_image(path: &Path) -> io::Result<DynamicImage> {
@@ -212,13 +212,13 @@ fn export(
 
 fn process(op: Operation, files: &[PathBuf], dir: &Path) -> io::Result<Vec<PathBuf>> {
     if files.is_empty() || files.iter().any(|p| !p.is_file()) {
-        return Err(io::Error::other("请选择可访问的文件，暂不处理文件夹"));
+        return Err(io::Error::other(crate::tr!("请选择可访问的文件，暂不处理文件夹", "Choose files that can be opened. Folders are not supported")));
     }
     let suffix = match op {
-        Operation::Zip => "打包.zip",
-        Operation::Compress => "压缩.jpg",
-        Operation::Half => "缩小.png",
-        Operation::Join => "长图.png",
+        Operation::Zip => crate::tr!("打包.zip", "archive.zip"),
+        Operation::Compress => crate::tr!("压缩.jpg", "compressed.jpg"),
+        Operation::Half => crate::tr!("缩小.png", "smaller.png"),
+        Operation::Join => crate::tr!("长图.png", "long.png"),
     };
     let mut pending = Vec::new();
     fs::create_dir_all(dir)?;
@@ -403,7 +403,7 @@ impl App {
         let Some(rx) = &self.shelf_tools.pending else { return };
         let result = match rx.try_recv() {
             Err(TryRecvError::Empty) => return,
-            Err(TryRecvError::Disconnected) => Err(io::Error::other("处理任务已停止")),
+            Err(TryRecvError::Disconnected) => Err(io::Error::other(crate::tr!("处理任务已停止", "The task stopped"))),
             Ok(output) => output,
         };
         self.shelf_tools.pending = None;

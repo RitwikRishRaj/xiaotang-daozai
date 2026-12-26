@@ -192,10 +192,10 @@ impl Component {
     pub(crate) fn uninstall(&self) -> Result<(), String> {
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         if state.enabled || state.work.is_some() || state.checking_cache {
-            return Err("请先关闭电量增强，待采集停止后再卸载".into());
+            return Err(crate::tr!("请先关闭电量增强，待采集停止后再卸载", "Turn off enhanced battery first, then uninstall once collection stops").into());
         }
         for dir in cache_dirs(&self.directory) {
-            remove_cache(&dir).map_err(|_| "组件可能仍在使用，请稍后重试卸载".to_string())?;
+            remove_cache(&dir).map_err(|_| crate::tr!("组件可能仍在使用，请稍后重试卸载", "The component may still be in use. Try uninstalling again later").to_string())?;
         }
         state.verified_install = None;
         state.rollback = false;
@@ -475,7 +475,7 @@ fn local_install(root: &Path, cancel: &AtomicBool) -> Result<Installed, String> 
     let mut best = None;
     for dir in cache_dirs(root) {
         if cancel.load(Ordering::Relaxed) {
-            return Err("已取消安装".into());
+            return Err(crate::tr!("已取消安装", "Installation canceled").into());
         }
         if let Ok(found) = cached(&dir, cancel) {
             if dir == root.join(STANDALONE) {
@@ -486,7 +486,7 @@ fn local_install(root: &Path, cancel: &AtomicBool) -> Result<Installed, String> 
             }
         }
     }
-    best.ok_or_else(|| "本机没有可用的电量增强组件，请联网下载".to_string())
+    best.ok_or_else(|| crate::tr!("本机没有可用的电量增强组件，请联网下载", "No battery component on this PC. Connect to the internet to download it").to_string())
 }
 
 fn managed_file(name: &str) -> bool {
@@ -572,21 +572,21 @@ fn receipt_for(path: &Path) -> Result<Receipt, String> {
         .file_stem()
         .and_then(|s| s.to_str())
         .and_then(|s| s.strip_prefix("daozai-halo-"))
-        .ok_or("无效的组件文件")?;
+        .ok_or(crate::tr!("无效的组件文件", "Invalid component file"))?;
     Ok(Receipt {
         hash: hash.into(),
-        size: fs::metadata(path).map_err(|_| "组件文件不存在")?.len(),
+        size: fs::metadata(path).map_err(|_| crate::tr!("组件文件不存在", "Component file not found"))?.len(),
     })
 }
 
 fn save_receipt(path: &Path, receipt: &Receipt) -> Result<(), String> {
-    let bytes = serde_json::to_vec(receipt).map_err(|_| "无法写入组件版本")?;
-    crate::model::atomic_write(path, &bytes).map_err(|_| "无法保存电量组件版本".into())
+    let bytes = serde_json::to_vec(receipt).map_err(|_| crate::tr!("无法写入组件版本", "Couldn't write the component version"))?;
+    crate::model::atomic_write(path, &bytes).map_err(|_| crate::tr!("无法保存电量组件版本", "Couldn't save the battery component version").into())
 }
 
 fn prepare_restore(dir: &Path, cancel: &AtomicBool) -> Result<Prepared, String> {
     let (path, version) =
-        read_installation(dir, PREVIOUS, cancel).map_err(|_| "上一版组件校验失败，已保留当前版本")?;
+        read_installation(dir, PREVIOUS, cancel).map_err(|_| crate::tr!("上一版组件校验失败，已保留当前版本", "Couldn't verify the previous component version. The current version was kept"))?;
     let mut prepared = Prepared::existing(path, version);
     prepared.previous = Some(receipt_for(&cached(dir, cancel)?.0)?);
     Ok(prepared)
@@ -598,7 +598,7 @@ fn prepare_component(root: &Path, cancel: &AtomicBool, action: Action) -> Result
     }
     let directory = root.join(STANDALONE);
     if !real_directory(root) || (fs::symlink_metadata(&directory).is_ok() && !real_directory(&directory)) {
-        return Err("无法使用电量组件目录".into());
+        return Err(crate::tr!("无法使用电量组件目录", "Can't use the battery component folder").into());
     }
     if matches!(action, Action::Restore) {
         return prepare_restore(&directory, cancel);
@@ -615,9 +615,9 @@ fn prepare_component(root: &Path, cancel: &AtomicBool, action: Action) -> Result
     }
     // 第一次迁移保留旧目录，便于用户切回旧版；空间不足时直接复用已校验的旧组件。
     let migrated = receipt_for(&path)
-        .and_then(|r| r.package(String::new()).ok_or("组件信息无效".into()))
+        .and_then(|r| r.package(String::new()).ok_or(crate::tr!("组件信息无效", "Invalid component information").into()))
         .and_then(|package| {
-            let input = File::open(&path).map_err(|_| "旧版组件无法读取")?;
+            let input = File::open(&path).map_err(|_| crate::tr!("旧版组件无法读取", "Couldn't read the previous component"))?;
             prepare(&directory, package, version, cancel, input)
         });
     migrated.or_else(|_| Ok(Prepared::existing(path, version)))

@@ -270,7 +270,7 @@ internal sealed class SnowplowControls : Form
 
     internal SnowplowControls(ScreenLayer layer)
     {
-        Text = "铲雪车";
+        Text = "Snowplow";
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.Manual;
         ShowInTaskbar = false;
@@ -295,7 +295,7 @@ internal sealed class SnowplowControls : Form
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
-        string hint = drivingKeys ? "← →  /  A D  驾驶     Esc  收车" : "点击继续驾驶";
+        string hint = drivingKeys ? "← →  /  A D  Drive     Esc  Put away" : "Click to keep driving";
         TextRenderer.DrawText(e.Graphics, hint, hintFont, ClientRectangle, ForeColor,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
     }

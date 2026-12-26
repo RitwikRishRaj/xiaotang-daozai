@@ -390,7 +390,7 @@ internal sealed class ScreenLayer : NativeWindow, IDisposable
         Primary = screen.Primary;
         CreateHandle(new CreateParams
         {
-            Caption = "圣诞桌面覆盖层",
+            Caption = "Christmas Desktop overlay",
             X = Bounds.X, Y = Bounds.Y, Width = Bounds.Width, Height = Bounds.Height,
             Style = unchecked((int)0x80000000),
             ExStyle = 0x080800a8

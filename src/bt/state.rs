@@ -266,7 +266,9 @@ fn english_name(name:&str)->String {
 fn receiver_words(name:&str)->String {
     if name.is_ascii() {return name.to_owned();}
     let mut s=name.to_owned();
-    for (cn,en) in [("迈从","MCHOSE "),("前行者","EWEADN "),("航世","BOW "),("罗技","Logitech "),("维咖","Weika "),("魔比风","Mobifeng "),("蜻蜓","Dragonfly "),
+    for (cn,en) in [("漫步者花再","EDIFIER "),("漫步者","EDIFIER "),("狼蛛","AULA "),("飞智黑武士","Flydigi Vader "),("飞智","Flydigi "),("机械师","MACHENIKE "),("达尔优","Dareu "),
+        ("京东京造","J.ZAO "),("索尼","Sony "),("盖世小鸡","GameSir "),("启明星","Nova "),("多彩","Delux "),("怒喵","Angry Miao "),("北通鲲鹏","BEITONG Kunpeng "),("达摩鲨","Damoshark "),("瓦尔基里","VALKYRIE "),
+        ("因科特","INCOTT "),("佐赫","Zuohe "),("寸渊影弑","Cunyuan Yingshi "),("IPI 奇","IPI Qi"),("ROG 降临","ROG Cetra "),("ROG 魔导士","ROG Falchion "),("双模","Dual-mode "),("系列","Series "),("星闪版","SparkLink "),("电竞","Gaming "),("迈从","MCHOSE "),("前行者","EWEADN "),("航世","BOW "),("罗技","Logitech "),("雷蛇","Razer "),("雷柏","Rapoo "),("黑爵","AJAZZ "),("英菲克","INPHIC "),("血手幽灵","Bloody "),("小米","Xiaomi "),("星闪","SparkLink "),("猎鹰","Falcon "),("探索版","Explorer "),("键鼠套装","Keyboard & Mouse Set "),("维咖","Weika "),("魔比风","Mobifeng "),("蜻蜓","Dragonfly "),
         ("鼠标","Mouse "),("键盘","Keyboard "),("无线","Wireless "),("接收器","Receiver"),("（"," ("),("）",")")] {s=s.replace(cn,en);}
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
@@ -276,5 +278,8 @@ fn receiver_names_read_in_english() {
     assert_eq!(receiver_words("迈从 G98 Pro 2.4G 接收器"),"MCHOSE G98 Pro 2.4G Receiver");
     assert_eq!(receiver_words("VGN 2.4G 鼠标接收器"),"VGN 2.4G Mouse Receiver");
     assert_eq!(receiver_words("罗技接收器"),"Logitech Receiver");
+    assert_eq!(receiver_words("飞智黑武士 5 Pro"),"Flydigi Vader 5 Pro");
+    assert_eq!(receiver_words("小米电竞鼠标 2"),"Xiaomi Gaming Mouse 2");
+    assert_eq!(receiver_words("黑爵 AJ159 NL 星闪接收器"),"AJAZZ AJ159 NL SparkLink Receiver");
     assert_eq!(receiver_words("DualSense（Haute 4DS）"),"DualSense (Haute 4DS)");
 }

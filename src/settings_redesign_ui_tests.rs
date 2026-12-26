@@ -974,8 +974,9 @@ fn settings_search_english_words_match_starts_without_internal_fragments() {
             ("Light", &[("Theme", Some("General"))][..], &[][..]),
             ("cal", &[("Calendar", None)][..], &["Vertical"][..]),
             ("key", &[("Click-through key", Some("General"))][..], &["Mouse click-through"][..]),
-            ("Chat", &[("WeChat", Some("Notifications"))][..], &[][..]),
-            ("WeChat", &[("WeChat", Some("Notifications"))][..], &[][..]),
+            // English edition: China-only chat apps are hidden, so search must not offer them.
+            ("Chat", &[][..], &["WeChat"][..]),
+            ("WeChat", &[][..], &["WeChat", "WeCom"][..]),
             ("lyrics", &[("Lyrics on the Island", Some("Music")), ("Lyrics in Expanded View", Some("Music")),
                 ("Timing Offset", Some("Music"))][..], &[][..]),
             ("auto sync", &[("Auto Sync", Some("Calendar")), ("Auto Sync Tasks", Some("Tasks & Shelf"))][..], &[][..]),
@@ -1345,8 +1346,8 @@ fn settings_search_term_matrix_reports_real_candidate_order() {
             ("Check for updates", &[("Check for updates", Some("About"))]),
             ("Mouse click-through", &[("Mouse click-through", Some("General"))]),
             ("Click-through key", &[("Click-through key", Some("General"))]),
-            ("WeChat", &[("WeChat", Some("Notifications"))]),
-            ("WeChat Work", &[("WeCom", Some("Notifications"))]),
+            ("WeChat", &[]),
+            ("WeChat Work", &[]),
             ("Music nonexistent", &[]),
             ("a sync", &[]),
             ("dark lyrics", &[]),
@@ -1434,13 +1435,17 @@ fn settings_search_locates_new_rows_without_changing_settings_or_running_actions
             (crate::tr!("显示通知正文", "Show Notification Text"), Target::NotificationText, 6),
             (crate::tr!("微信", "WeChat"), Target::WeChat, 6),
             (crate::tr!("企业微信", "WeCom"), Target::WeCom, 6),
-            (crate::tr!("QQ 与其他应用", "QQ and Other Apps"), Target::QqApps, 6),
+            (crate::tr!("QQ 与其他应用", "Windows Notifications"), Target::QqApps, 6),
             (crate::tr!("检查间隔", "Check Interval"), Target::MailCheckInterval, 7),
             (crate::tr!("自动更新", "Automatic updates"), Target::AutomaticUpdates, 9),
             (crate::tr!("检查更新", "Check for updates"), Target::CheckUpdates, 9),
         ];
         for (label, target, tab) in cases {
             ui.type_query(label);
+            if language == English && matches!(target, Target::WeChat | Target::WeCom) {
+                assert!(ui.result(label).is_none(), "{label} is hidden in the English edition");
+                continue;
+            }
             if language == Chinese && target == Target::WeChat { ui.capture("settings-terms-wechat-zh.png"); }
             if language == Chinese && target == Target::MouseThrough { ui.capture("settings-terms-click-through-zh.png"); }
             ui.click_result(label);

@@ -1498,7 +1498,7 @@ impl Window {
                 self.layering = Layering::Pending;
                 self.glass = None;
                 self.region = (i32::MIN, 0, 0, 0);
-                glass_diagnostic("渲染兼容：显示窗口失效，等待完整画面重建");
+                glass_diagnostic(crate::tr!("渲染兼容：显示窗口失效，等待完整画面重建", "Renderer compatibility: the window surface was lost; waiting for a full redraw"));
             }
         }
         if size.contains(&0) || rgba.len() != size[0] * size[1] * 4 { return None; }

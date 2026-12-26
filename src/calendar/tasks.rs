@@ -64,7 +64,7 @@ pub(super) fn fetch(config: &Config, password: &str) -> Result<TaskBatch, Failur
     if discovery.limited {
         issues.push(crate::tr!("清单数量超过读取上限", "Task list limit reached").to_owned());
     }
-    let warning = issues.join("；");
+    let warning = issues.join(crate::tr!("；", "; "));
     if invalid > 0 && tasks.is_empty() {
         return Err(Failure::text(warning));
     }

@@ -3,6 +3,9 @@ use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime, NaiveTime, Timelike};
 use regex::Regex;
 use std::sync::LazyLock;
 
+#[path = "input_en.rs"]
+pub(crate) mod english;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Draft {
     pub title: String,
@@ -121,6 +124,7 @@ fn leading(text: &str, now: NaiveDateTime, strict: bool) -> Option<(NaiveDateTim
 }
 
 pub(crate) fn parse(raw: &str, now: NaiveDateTime) -> Draft {
+    if crate::locale::is_english() { return english::parse(raw, now); }
     let mut text = raw.trim();
     while let Some(lead) = LEAD.find(text).filter(|lead| lead.end() < text.len()) { text = &text[lead.end()..]; }
     let starts = text.char_indices().map(|(at, _)| at).filter(|&at| {

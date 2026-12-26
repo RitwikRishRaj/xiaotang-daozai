@@ -224,13 +224,13 @@ impl Backdrop {
 
     fn fail(&mut self, error: String) {
         if self.revision == 0 && self.retry_delay.is_zero() {
-            log(&format!("抓屏失败，退回基础皮肤：{error}"));
+            log(&crate::tr!("抓屏失败，退回基础皮肤：{error}", "Screen capture failed, falling back to the basic skin: {error}";));
             self.source = None;
             self.plate = None;
             self.failed = Some(error);
         } else {
             if self.retry_delay.is_zero() {
-                log(&format!("桌面采样中断，暂用基础皮肤并重试：{error}"));
+                log(&crate::tr!("桌面采样中断，暂用基础皮肤并重试：{error}", "Desktop sampling was interrupted; using the basic skin and retrying: {error}";));
             }
             self.wgc_monitor = None;
             self.retry(Instant::now());
@@ -298,11 +298,11 @@ impl Backdrop {
             if self.wgc_monitor != Some(monitor) {
                 match Duplication::new(monitor) {
                     Ok(source) => {
-                        log(&format!("DXGI 底片已启动：{:?}", monitor.bounds));
+                        log(&crate::tr!("DXGI 底片已启动：{:?}", "DXGI backdrop started: {:?}"; monitor.bounds));
                         self.source = Some(Source::Dxgi(source));
                     }
                     Err(error) if self.wait_for_dxgi(error.code(), now) => return Ok(()),
-                    Err(error) => log(&format!("DXGI 底片不可用，改用 WGC：{error}")),
+                    Err(error) => log(&crate::tr!("DXGI 底片不可用，改用 WGC：{error}", "DXGI backdrop unavailable, switching to WGC: {error}";)),
                 }
             }
             if self.source.is_none() {
@@ -324,9 +324,9 @@ impl Backdrop {
                 if error.code() == DXGI_ERROR_ACCESS_LOST {
                     // 调分辨率或切换显示器后，重新取得当前输出。
                     self.settle_until = Some(now + Duration::from_millis(500));
-                    log("DXGI 底片失效，等待桌面稳定后重建");
+                    log(crate::tr!("DXGI 底片失效，等待桌面稳定后重建", "DXGI backdrop lost; rebuilding once the desktop settles"));
                 } else {
-                    log(&format!("DXGI 底片不可用，改用 WGC：{error}"));
+                    log(&crate::tr!("DXGI 底片不可用，改用 WGC：{error}", "DXGI backdrop unavailable, switching to WGC: {error}";));
                     self.wgc_monitor = Some(monitor);
                 }
                 return Ok(());
@@ -369,7 +369,7 @@ impl Backdrop {
                 self.waiting_since = None;
                 self.saw_rejected_frame = false;
                 if !self.retry_delay.is_zero() {
-                    log("已恢复干净底片，继续绘制材质");
+                    log(crate::tr!("已恢复干净底片，继续绘制材质", "Clean backdrop recovered; drawing the material again"));
                     self.retry_delay = Duration::ZERO;
                     self.retry_at = None;
                 }
@@ -397,11 +397,11 @@ impl Backdrop {
                 } else {
                     "未收到可用的桌面首帧"
                 };
-                log(&format!("底片等待超时（{cause}），暂用基础皮肤并重试"));
+                log(&crate::tr!("底片等待超时（{cause}），暂用基础皮肤并重试", "Timed out waiting for a backdrop ({cause}); using the basic skin and retrying";));
             }
             if let Some(Source::Dxgi(source)) = &self.source {
                 self.wgc_monitor = Some(source.monitor);
-                log("DXGI 未能提供可用底片，改用 WGC");
+                log(crate::tr!("DXGI 未能提供可用底片，改用 WGC", "DXGI gave no usable backdrop, switching to WGC"));
             }
             self.retry(now);
         }
