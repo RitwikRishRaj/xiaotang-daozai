@@ -1,6 +1,8 @@
-name: Windows 检查
+name: Windows checks
 on:
+  # Branches only: a release tag points at a commit its branch has already checked.
   push:
+    branches: ['**']
   pull_request:
 permissions:
   contents: read
@@ -11,17 +13,17 @@ jobs:
       CARGO_BUILD_JOBS: 1
     steps:
       - uses: actions/checkout@v4
-      - name: 安装 Rust stable
+      - name: Install Rust stable
         run: rustup toolchain install stable --profile minimal
-      - name: 验证 HTTP 代理请求格式
+      - name: Check the HTTP proxy request format
         run: cargo +stable test --locked --manifest-path vendor/ureq/Cargo.toml --lib --no-default-features --features tls,gzip --target x86_64-pc-windows-msvc unit::tests
-      - name: 测试
+      - name: Run the tests
         env:
-          # 授权文件夹具使用普通长路径，避免 Windows 默认 TEMP 的 8.3 短名。
+          # Test files need normal long paths, not the 8.3 short names in the default Windows TEMP.
           TEMP: ${{ runner.temp }}
           TMP: ${{ runner.temp }}
         run: cargo +stable test --locked --all-targets --features record,sdk-js,sdk-material --target x86_64-pc-windows-msvc -- --test-threads=1
-      - name: 检查安装脚本语法
+      - name: Check the installer scripts for syntax errors
         shell: pwsh
         run: |
           Get-ChildItem installer,scripts -Filter *.ps1 -Recurse | ForEach-Object {
@@ -35,20 +37,20 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
-      - name: 验证发布构建与打包
+      - name: Build and package a release
         shell: pwsh
         run: |
           dotnet --version
           $compiler = ./scripts/get-nsis.ps1 -Directory $env:RUNNER_TEMP
           ./scripts/package.ps1 -NsisCompiler $compiler
-      - name: 验证正式程序的诊断归档
+      - name: Check the diagnostics archive
         shell: pwsh
         run: ./tests/diagnostics_archive.ps1
   installer:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - name: 验证安装、升级与卸载
+      - name: Install, update and uninstall
         shell: pwsh
         run: |
           $compiler = ./scripts/get-nsis.ps1 -Directory $env:RUNNER_TEMP

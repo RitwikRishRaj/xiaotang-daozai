@@ -11,7 +11,7 @@ fn chinese_texts(shapes: &[egui::epaint::ClippedShape], place: &str, found: &mut
             // "简体中文" is the language picker, which only exists in test builds.
             // "服务主机" (Service Host) comes from the sampling thread, which stays Chinese in tests only; the list may clip it.
             // "10月28日 周三" is the test harness's fixed date; the app formats the real date in English (main.rs local_now).
-            if chinese(&t.galley.text().replace('＋', "")) && !matches!(t.galley.text(), "简体中文" | "10月28日 周三") && !"服务主机".starts_with(t.galley.text()) {
+            if chinese(&t.galley.text().replace('＋', "")) && !matches!(t.galley.text(), "简体中文" | "10月28日 周三") && !"服务主机".starts_with(t.galley.text().trim_end_matches('…')) {
                 let line = format!("{place}: {:?}", t.galley.text());
                 if !found.contains(&line) {found.push(line);}
             }
