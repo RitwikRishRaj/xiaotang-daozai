@@ -570,6 +570,8 @@ pub struct FrameOut {
     pub watch_outside_hover: bool,
     /// 悬停展开的极简细条将鼠标点击交给下面的应用。
     pub click_through: bool,
+    /// The arrow keys turn pages right now, so the shell should claim them from the app in front.
+    pub arrow_keys: bool,
     pub notice_hit: Option<Rect>,
     /// 当前可点击的通知范围（相对 `win` 左上角），供顶部任务栏遮挡判断。
     pub top_bar_notice: Option<Rect>,
@@ -2490,6 +2492,15 @@ impl App {
         self.settings_open=true;
         self.settings_focus_requested=true;
     }
+    /// Arguments that make a restarted copy show Settings again where it was.
+    pub fn settings_restart_args(&self)->Vec<String> {
+        if self.settings_open {vec!["--settings".into(),self.settings_tab.to_string()]} else {Vec::new()}
+    }
+    pub fn open_settings_from_args(&mut self,mut args:impl Iterator<Item=String>) {
+        if !args.any(|arg|arg=="--settings") {return;}
+        if let Some(tab)=args.next().and_then(|tab|tab.parse().ok()).filter(|tab|*tab<=crate::extras::SETTINGS_TAB_TIME_ISLAND) {self.settings_tab=tab;}
+        self.open_settings();
+    }
     pub fn open_settings_category(&mut self,category:usize){
         self.settings_category=category.min(3);
         self.health_time=false;
@@ -3736,7 +3747,8 @@ impl App {
             self.office.cancel_drag();
             ctx.stop_dragging();
         }
-        if !sorting_shelf && !island_prompt_pending && !plugin_notice_detail && (!editing || scrolling_todo_editor) && page_hover && self.open && self.reveal > 0.95 {
+        let takes_page_input = !sorting_shelf && !island_prompt_pending && !plugin_notice_detail && (!editing || scrolling_todo_editor) && page_hover && self.open && self.reveal > 0.95;
+        if takes_page_input {
             let (swipe, left, right, esc) = ctx.input(|i| (i.raw_scroll_delta, i.key_pressed(egui::Key::ArrowLeft), i.key_pressed(egui::Key::ArrowRight), i.key_pressed(egui::Key::Escape)));
             // 双指左右滑动总是翻页；上下滑动在列表上滚动列表，其余地方翻页。
             let sideways = swipe.x.abs() > swipe.y.abs();
@@ -3765,6 +3777,7 @@ impl App {
                     }).is_some_and(|area|area.contains(cursor));
                 #[cfg(not(feature="sdk-js"))]
                 let status_scroll=false;
+                let paused=self.t-self.wheel.at>=0.5;
                 self.wheel.feed(self.t,scroll,sideways);
                 // 这一次滑动已经翻过页，渐弱的尾巴不再翻页，也不滚动新页里的列表。
                 if self.wheel.touchpad && self.wheel.turned {
@@ -3810,7 +3823,8 @@ impl App {
                         // 触控板滚列表时约一行高走一行，不再每 8 点跳一行。
                         self.wheel.scrolled=content_scrolls && self.wheel.touchpad;
                         // 内容溢出时滚动列表并停在边界；未溢出时滚轮翻页。
-                        if !editing && !scrolled && !content_scrolls && self.t-self.wheel_page_at>=0.08 {
+                        // A mouse has no sideways swipe, so at the end of a list another notch after a pause turns the page.
+                        if !editing && !scrolled && (!content_scrolls || paused && !self.wheel.touchpad) && self.t-self.wheel_page_at>=0.08 {
                             self.wheel_page(next);
                         }
                         ctx.input_mut(|i|{i.raw_scroll_delta=Vec2::ZERO;i.smooth_scroll_delta=Vec2::ZERO;});
@@ -4483,6 +4497,7 @@ impl App {
             strip_hover_area:strip_hover_area.filter(|_|minimal_strip && !self.open).map(rel),
             watch_outside_hover:opening_area_hovered && !inside || self.open && (over_bridge || self.t<self.touch_hold_until || self.t<self.touch_recent_until),
             click_through: minimal_strip && !click_strip && !self.open && self.position_drag.is_none(),
+            arrow_keys: takes_page_input && !editing,
             notice_hit:notice_shape.into_iter().chain(notice_details).chain(messenger_rect).chain(self.shelf_menu_rect).reduce(|a,b|a.union(b)).map(rel),
             top_bar_notice:top_bar_notice.into_iter().chain(notice_details.map(|r|r.intersect(ui.max_rect()))).filter(|r|r.is_positive()).reduce(|a,b|a.union(b)).map(rel),
             file_drop_zone,

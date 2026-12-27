@@ -85,10 +85,10 @@ fn restart_allowed(history: &str, now: u64, uptime: std::time::Duration) -> bool
 
 /// 启动一个新的岛仔：它会先等当前进程退出，再走正常的单实例启动流程。
 pub fn spawn_replacement() -> bool {
-    spawn_replacement_with_args(&[])
+    spawn_replacement_with_args::<&str>(&[])
 }
 
-pub fn spawn_replacement_with_args(args: &[&str]) -> bool {
+pub fn spawn_replacement_with_args<S: AsRef<std::ffi::OsStr>>(args: &[S]) -> bool {
     let Ok(exe) = std::env::current_exe() else { return false };
     let mut command = std::process::Command::new(exe);
     command.arg("--restart-after").arg(std::process::id().to_string()).args(args).env_remove("DAOZAI_TEST_CRASH");

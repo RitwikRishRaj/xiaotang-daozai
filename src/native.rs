@@ -21,7 +21,7 @@ use windows::Win32::Graphics::Gdi::{ClientToScreen, CombineRgn, CreatePolygonRgn
 use windows::Win32::System::Threading::GetCurrentProcessId;
 use windows::Win32::UI::Accessibility::{SetWinEventHook, UnhookWinEvent, HWINEVENTHOOK};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, GetCapture, ReleaseCapture, VK_CONTROL, VK_LBUTTON, VK_LCONTROL, VK_LMENU, VK_LSHIFT, VK_MBUTTON, VK_MENU, VK_RBUTTON, VK_RCONTROL, VK_RMENU, VK_RSHIFT, VK_SHIFT, VK_XBUTTON1, VK_XBUTTON2};
-use windows::Win32::UI::Input::KeyboardAndMouse::{RegisterHotKey, UnregisterHotKey, HOT_KEY_MODIFIERS, MOD_NOREPEAT};
+use windows::Win32::UI::Input::KeyboardAndMouse::{RegisterHotKey, UnregisterHotKey, HOT_KEY_MODIFIERS, MOD_NOREPEAT, VIRTUAL_KEY, VK_LEFT, VK_RIGHT};
 use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -31,6 +31,8 @@ mod capture;
 const SUBCLASS_ID: usize = 0x4E55_5341; // "DAOZAI"
 const ISLAND_HOTKEY_IDS: [i32; 2] = [0x4440, 0x4441];
 const OFFICE_HOTKEY_IDS: [i32; 2] = [0x4450, 0x4451];
+const ARROW_LEFT_IDS: [i32; 2] = [0x4460, 0x4461];
+const ARROW_RIGHT_IDS: [i32; 2] = [0x4470, 0x4471];
 type HotkeySlot = std::thread::LocalKey<std::cell::Cell<Option<(HWND, i32, KeyCombination)>>>;
 type HotkeyFlag = std::thread::LocalKey<std::cell::Cell<bool>>;
 #[allow(dead_code)]
@@ -93,6 +95,10 @@ thread_local! {
     static ISLAND_HOTKEY_PRESSED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static OFFICE_HOTKEY: std::cell::Cell<Option<(HWND, i32, KeyCombination)>> = const { std::cell::Cell::new(None) };
     static OFFICE_HOTKEY_PRESSED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static ARROW_LEFT: std::cell::Cell<Option<(HWND, i32, KeyCombination)>> = const { std::cell::Cell::new(None) };
+    static ARROW_LEFT_PRESSED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static ARROW_RIGHT: std::cell::Cell<Option<(HWND, i32, KeyCombination)>> = const { std::cell::Cell::new(None) };
+    static ARROW_RIGHT_PRESSED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static PAGE_WHEEL_TARGET: std::cell::Cell<Option<(HWND,RECT)>> = const { std::cell::Cell::new(None) };
     static RESIZING_CROP: std::cell::Cell<Option<(HWND,bool)>> = const { std::cell::Cell::new(None) };
     /// 触摸展开会话期间临时安装的空白点击监看钩子（只在会话内安装，避免常驻全局鼠标钩子）。
@@ -678,7 +684,8 @@ unsafe extern "system" fn subclass(
     _data: usize,
 ) -> LRESULT {
     let bound = |slot: &'static HotkeySlot| msg == WM_HOTKEY && slot.get().is_some_and(|(owner, id, _)| owner == hwnd && wp.0 == id as usize);
-    let pressed: Option<&'static HotkeyFlag> = if bound(&ISLAND_HOTKEY) { Some(&ISLAND_HOTKEY_PRESSED) } else if bound(&OFFICE_HOTKEY) { Some(&OFFICE_HOTKEY_PRESSED) } else { None };
+    let pressed: Option<&'static HotkeyFlag> = if bound(&ISLAND_HOTKEY) { Some(&ISLAND_HOTKEY_PRESSED) } else if bound(&OFFICE_HOTKEY) { Some(&OFFICE_HOTKEY_PRESSED) }
+        else if bound(&ARROW_LEFT) { Some(&ARROW_LEFT_PRESSED) } else if bound(&ARROW_RIGHT) { Some(&ARROW_RIGHT_PRESSED) } else { None };
     if let Some(pressed) = pressed {
         pressed.set(!pressed.get());
         FG_CONTEXT.with_borrow(|context| {
@@ -1006,6 +1013,12 @@ impl Window {
     }
 
     pub fn take_office_hotkey(&self) -> bool { OFFICE_HOTKEY_PRESSED.replace(false) }
+
+    /// The island window never takes keyboard focus, so Left and Right reach it as hotkeys while the mouse is on it.
+    pub fn set_arrow_keys(&self, enabled: bool) { set_arrow_keys(self.hwnd, enabled); }
+
+    /// Whether Left and Right were pressed since the last call.
+    pub fn take_arrow_keys(&self) -> [bool; 2] { [ARROW_LEFT_PRESSED.replace(false), ARROW_RIGHT_PRESSED.replace(false)] }
 
     pub fn capture_exclusion_supported() -> bool { capture::supported() }
 
@@ -1881,6 +1894,12 @@ fn set_island_hotkey(hwnd: HWND, shortcut: Option<KeyCombination>) -> bool {
     bind_hotkey(hwnd, shortcut, &ISLAND_HOTKEY, &ISLAND_HOTKEY_PRESSED, ISLAND_HOTKEY_IDS)
 }
 
+fn set_arrow_keys(hwnd: HWND, enabled: bool) {
+    let key = |key: VIRTUAL_KEY| enabled.then_some(KeyCombination { modifiers: 0, key: key.0 });
+    bind_hotkey(hwnd, key(VK_LEFT), &ARROW_LEFT, &ARROW_LEFT_PRESSED, ARROW_LEFT_IDS);
+    bind_hotkey(hwnd, key(VK_RIGHT), &ARROW_RIGHT, &ARROW_RIGHT_PRESSED, ARROW_RIGHT_IDS);
+}
+
 fn bind_hotkey(hwnd: HWND, shortcut: Option<KeyCombination>, slot: &'static HotkeySlot, pressed: &'static HotkeyFlag, ids: [i32; 2]) -> bool {
     let previous = slot.get().filter(|(owner, _, _)| *owner == hwnd);
     if previous.map(|(_, _, key)| key) == shortcut { return true; }
@@ -1909,6 +1928,7 @@ impl Drop for Window {
     fn drop(&mut self) {
         set_island_hotkey(self.hwnd, None);
         bind_hotkey(self.hwnd, None, &OFFICE_HOTKEY, &OFFICE_HOTKEY_PRESSED, OFFICE_HOTKEY_IDS);
+        set_arrow_keys(self.hwnd, false);
         self.set_page_scroll_area(None,1.0);
         self.set_touch_blank_watch(false);
         if CLICK_THROUGH_HOLD.get().hwnd == self.hwnd {
@@ -1928,6 +1948,29 @@ impl Drop for Window {
 mod tests {
     use super::*;
     static NATIVE_STATE_LOCK:Mutex<()>=Mutex::new(());
+
+    #[test]
+    fn arrow_keys_are_released_when_the_island_stops_using_them() {
+        let _guard = NATIVE_STATE_LOCK.lock().unwrap_or_else(|error| error.into_inner());
+        unsafe {
+            let hwnd = CreateWindowExW(WS_EX_TOOLWINDOW, windows::core::w!("STATIC"), None,
+                WS_POPUP, 0, 0, 1, 1, None, None, None, None).unwrap();
+            SetWindowSubclass(hwnd, Some(subclass), SUBCLASS_ID, 0).unwrap();
+            set_arrow_keys(hwnd, true);
+            let (_, right, _) = ARROW_RIGHT.get().expect("Right should be claimed");
+            let (_, left, _) = ARROW_LEFT.get().expect("Left should be claimed");
+            SendMessageW(hwnd, WM_HOTKEY, WPARAM(right as usize), LPARAM(0));
+            assert_eq!([ARROW_LEFT_PRESSED.replace(false), ARROW_RIGHT_PRESSED.replace(false)], [false, true]);
+            SendMessageW(hwnd, WM_HOTKEY, WPARAM(left as usize), LPARAM(0));
+            assert_eq!([ARROW_LEFT_PRESSED.replace(false), ARROW_RIGHT_PRESSED.replace(false)], [true, false]);
+            set_arrow_keys(hwnd, false);
+            assert!(ARROW_LEFT.get().is_none() && ARROW_RIGHT.get().is_none());
+            // Another program can register the plain key again, which only works once it is free.
+            RegisterHotKey(hwnd, 0x4480, HOT_KEY_MODIFIERS(0), u32::from(VK_LEFT.0)).unwrap();
+            UnregisterHotKey(hwnd, 0x4480).unwrap();
+            DestroyWindow(hwnd).unwrap();
+        }
+    }
 
     #[test]
     fn island_hotkey_rebind_preserves_old_shortcut_on_conflict() {

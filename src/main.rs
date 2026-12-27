@@ -291,8 +291,9 @@ impl Shell {
 
     /// 先拉起新进程（它会等本进程退出），再像托盘「退出」一样摘图标后结束。拉起失败时返回 false。
     fn restart_app(&mut self)->bool {
-        let args:&[&str]=if profiling_island(){&["--sdk-profile-island"]}else{&[]};
-        if !diagnostics::spawn_replacement_with_args(args){return false;}
+        let mut args=self.app.settings_restart_args();
+        if profiling_island(){args.push("--sdk-profile-island".into());}
+        if !diagnostics::spawn_replacement_with_args(&args){return false;}
         self.app.save_window_before_exit();
         #[cfg(windows)] if let Some(tray)=&self.tray {tray.exit_process();}
         std::process::exit(0);
@@ -314,7 +315,7 @@ impl Shell {
         diagnostics::startup(daozai::tr!("迁移配置", "Migrate config"));
         if !quota_demo{app.migrate_merged_switches();}
         diagnostics::startup(daozai::tr!("启动剪贴板记录", "Start clipboard history"));
-        if std::env::args().any(|arg|arg=="--settings"){app.open_settings();}
+        app.open_settings_from_args(std::env::args());
         if std::env::args().any(|arg|arg=="--calendar"){app.open_calendar(None);}
         #[cfg(feature="record")]
         if std::env::var("DAOZAI_MAIL_DEMO").is_ok(){app.mail_demo();}
@@ -693,7 +694,10 @@ impl eframe::App for Shell {
             self.app.touch_gesture(daozai::touch::Gesture::NativeTap);
         }
         input.predicted_dt=self.interaction_interval.as_secs_f32();
-        if self.native.is_none() {return;}
+        let Some(native)=&self.native else {return;};
+        for (key,_) in [egui::Key::ArrowLeft,egui::Key::ArrowRight].into_iter().zip(native.take_arrow_keys()).filter(|(_,pressed)|*pressed) {
+            input.events.extend([true,false].map(|pressed|egui::Event::Key{key,physical_key:None,pressed,repeat:false,modifiers:egui::Modifiers::NONE}));
+        }
         let size=if self.app.settings.dock.is_side() {
             let side = self.app.canvas(0.0).side;
             egui::vec2(side.0, side.1)
@@ -1304,6 +1308,7 @@ impl eframe::App for Shell {
             window_timings=Some((timings,hover_start-repaint_start,now-hover_start));
             _frame.root_window_offset=native.paint_offset();
             native.set_page_scroll_area(out.page_scroll_area.filter(|_| interactive && out.expanded),ppp);
+            native.set_arrow_keys(out.arrow_keys && interactive);
             if let Some(slot)=self.app.taskbar_slot().filter(|_|!hidden_now) {native.keep_above_taskbar(slot.window);}
             if !hidden_now && self.app.settings.dock==daozai::model::Dock::Top {
                 if refresh || foreground_changed {native.yield_to_meeting_bar();}
@@ -2050,19 +2055,15 @@ fn profiling_island()->bool {
 }
 
 #[cfg(all(windows, feature = "sdk-material"))]
-fn replace_material_window(fallback: bool) -> bool {
-    let args: &[&str] = match (fallback, profiling_island()) {
-        (true, true) => &[daozai::material::FALLBACK_ARG, "--sdk-profile-island"],
-        (true, false) => &[daozai::material::FALLBACK_ARG],
-        (false, true) => &["--sdk-profile-island"],
-        (false, false) => &[],
-    };
-    diagnostics::spawn_replacement_with_args(args)
+fn replace_material_window(fallback: bool, mut args: Vec<String>) -> bool {
+    if fallback { args.push(daozai::material::FALLBACK_ARG.into()); }
+    if profiling_island() { args.push("--sdk-profile-island".into()); }
+    diagnostics::spawn_replacement_with_args(&args)
 }
 
 #[cfg(all(windows, feature = "sdk-material"))]
 fn request_material_restart(app: &mut App, ctx: &egui::Context, fallback: bool) -> bool {
-    if replace_material_window(fallback) {
+    if replace_material_window(fallback, app.settings_restart_args()) {
         app.save_window_before_exit();
         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         true
@@ -2131,7 +2132,7 @@ fn run() -> eframe::Result<()> {
                     daozai::material::Runtime::report_failure(&daozai::tr!("无法保存材质停用状态：{error}", "Couldn't save that the material was turned off: {error}";));
                 }
             }
-            if replace_material_window(true) { return Ok(()); }
+            if replace_material_window(true, Vec::new()) { return Ok(()); }
         }
         result
     })

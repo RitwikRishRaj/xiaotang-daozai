@@ -1881,6 +1881,7 @@ struct H {
     calendar_date: (&'static str, &'static str),
     island_hotkey_pressed: bool,
     pub(crate) office_hotkey_pressed: bool,
+    arrow_keys: bool,
     browser_at_top: Option<bool>,
     shown: Option<crate::clock_zone::ShownTime>,
     opaque_surface: bool,
@@ -1905,7 +1906,7 @@ impl H {
         std::env::set_var("DAOZAI_DATA_DIR", &dir);
         let ctx = egui::Context::default();
         let app = App::new(&ctx, Options { fetch_lyrics: false, pet_idle: 1e9 });
-        Self { ctx, app, t: 0.0, cursor_icon:Default::default(),cursor: None,cmds:vec![],region:Rect::NOTHING,hit:Rect::NOTHING,watch_outside_hover:false,click_through:false,top_bar_notice:None,animating:false,interactive_transition:false,shapes:Vec::new(), bt:Vec::new(),receivers:Vec::new(),media:Default::default(),power:(None,false),network:None,system_idle:None,screen_locked:false,fullscreen:false,fullscreen_game:false,calendar_date:("2026-10-28","10月28日 周三"),island_hotkey_pressed:false,office_hotkey_pressed:false,browser_at_top:None,shown:None,opaque_surface:false,handoff_hidden:false,has_glass:false,file_drop_zone:None,hovered_files:vec![],dropped_files:vec![] }
+        Self { ctx, app, t: 0.0, cursor_icon:Default::default(),cursor: None,cmds:vec![],region:Rect::NOTHING,hit:Rect::NOTHING,watch_outside_hover:false,click_through:false,arrow_keys:false,top_bar_notice:None,animating:false,interactive_transition:false,shapes:Vec::new(), bt:Vec::new(),receivers:Vec::new(),media:Default::default(),power:(None,false),network:None,system_idle:None,screen_locked:false,fullscreen:false,fullscreen_game:false,calendar_date:("2026-10-28","10月28日 周三"),island_hotkey_pressed:false,office_hotkey_pressed:false,browser_at_top:None,shown:None,opaque_surface:false,handoff_hidden:false,has_glass:false,file_drop_zone:None,hovered_files:vec![],dropped_files:vec![] }
     }
     fn frame(&mut self, events: Vec<egui::Event>) {
         self.frame_at_refresh(events, 60.0);
@@ -1957,6 +1958,7 @@ impl H {
         let region=&mut self.region;
         let hit=&mut self.hit;
         let click_through=&mut self.click_through;
+        let arrow_keys=&mut self.arrow_keys;
         let top_bar_notice=&mut self.top_bar_notice;
         let animating=&mut self.animating;
         let interactive_transition=&mut self.interactive_transition;
@@ -1968,7 +1970,7 @@ impl H {
         let output = self.ctx.run(raw, |ctx| {
             egui::CentralPanel::default().frame(egui::Frame::new()).show(ctx, |ui| {
                 let win = canvas;
-                let frame=app.frame(ui, win, &env);*region=frame.region;*hit=frame.hit;*click_through=frame.click_through;*top_bar_notice=frame.top_bar_notice;*animating=frame.animating;*interactive_transition=frame.interactive_transition;*file_drop_zone=frame.file_drop_zone;*handoff_hidden=frame.handoff_hidden;*has_glass=frame.glass.is_some();cmds.extend(frame.cmds);
+                let frame=app.frame(ui, win, &env);*region=frame.region;*hit=frame.hit;*click_through=frame.click_through;*arrow_keys=frame.arrow_keys;*top_bar_notice=frame.top_bar_notice;*animating=frame.animating;*interactive_transition=frame.interactive_transition;*file_drop_zone=frame.file_drop_zone;*handoff_hidden=frame.handoff_hidden;*has_glass=frame.glass.is_some();cmds.extend(frame.cmds);
                 repaint_after=frame.repaint_after;
             });
         });
@@ -4905,6 +4907,7 @@ fn wheel_scrolls_lists_only_inside_content_and_respects_edges(){
             for _ in 0..90 {h.frame(vec![]);}
             assert!(!h.interactive_transition,"置物架停稳后应降帧");
         }
+        h.wheel(40.0);h.wheel(-40.0);
         h.hover(H::local(300.0,60.0),0.25);h.wheel(-40.0);
         assert_eq!(h.app.page,page,"内容溢出时滚到底也应留在本页");
         h.app.show_page(page);h.hover(H::local(210.0,18.0),0.3);h.wheel(-40.0);
@@ -4920,9 +4923,9 @@ fn wheel_overflowing_shelf_stays_at_both_edges(){
         h.app.shelf_first=0;h.app.show_page(3);
         let last=count-5;
         for (delta,first) in [(40.0_f32,0),(-40.0,1),(-400.0,last),(-40.0,last),(40.0,last-1),(400.0,0),(40.0,0)]{
-            h.hover(H::local(300.0,60.0),0.7);
+            h.hover(H::local(300.0,60.0),0.3);
             for _ in 0..(delta.abs() as usize/40){h.wheel(delta.signum()*40.0);}
-            assert_eq!(h.app.page,3,"置物架溢出后连续滚动或停顿再滚都应留在本页，条数 {count}");
+            assert_eq!(h.app.page,3,"置物架溢出后连续滚动或稍停再滚都应留在本页，条数 {count}");
             assert_eq!(h.app.shelf_first,first);
         }
         for (delta,page) in [(-40.0,4),(40.0,2)]{
@@ -5282,6 +5285,62 @@ fn one_touchpad_swipe_turns_one_page() {
     h.hover(H::local(210.0,18.0),0.4);
     h.wheel(-40.0);h.hover(H::local(210.0,18.0),0.1);h.wheel(-40.0);
     assert_eq!(h.app.page,5);
+}
+
+#[test]
+fn mouse_wheel_turns_the_page_after_a_pause_at_the_end_of_a_list() {
+    use crate::app::TODO_PAGE;
+    let _g=ENV_LOCK.lock().unwrap_or_else(|e|e.into_inner());let mut h=H::new();
+    h.app.todos.items=(0..5).map(|n|crate::model::TodoItem::new(format!("task {n}"))).collect();
+    let list=H::local(300.0,60.0);
+    h.hover(Pos2::new(WIN_W/2.0,12.0),1.0);
+    h.app.show_page(TODO_PAGE);h.hover(list,0.6);
+    for _ in 0..8 {h.wheel(-40.0);h.hover(list,0.1);}
+    assert_eq!((h.app.page,h.app.todo_first),(TODO_PAGE,2),"spinning past the end stops at the end");
+    h.hover(list,0.6);h.wheel(-40.0);
+    assert_eq!(h.app.page,TODO_PAGE+1,"one more notch after a pause turns the page");
+    h.app.show_page(TODO_PAGE);h.app.todo_first=0;h.hover(list,0.6);h.wheel(40.0);
+    assert_eq!(h.app.page,TODO_PAGE-1,"and the same at the top");
+    // Touchpads have sideways swipes for this, so an up/down swipe still only scrolls.
+    h.app.show_page(TODO_PAGE);h.app.todo_first=2;h.hover(list,0.6);
+    touchpad_swipe(&mut h,-1.0);
+    assert_eq!(h.app.page,TODO_PAGE);
+}
+
+#[test]
+fn arrow_keys_are_claimed_only_while_the_mouse_is_on_the_open_island() {
+    use crate::app::TODO_PAGE;
+    let _g=ENV_LOCK.lock().unwrap_or_else(|e|e.into_inner());let mut h=H::new();
+    h.frame(vec![]);
+    assert!(!h.arrow_keys,"a closed island leaves the arrow keys alone");
+    h.hover(Pos2::new(WIN_W/2.0,12.0),1.0);h.hover(H::local(210.0,18.0),0.3);
+    assert!(h.arrow_keys);
+    let key=|key|egui::Event::Key{key,physical_key:None,pressed:true,repeat:false,modifiers:Default::default()};
+    h.frame(vec![key(egui::Key::ArrowRight)]);assert_eq!(h.app.page,1);
+    h.frame(vec![key(egui::Key::ArrowLeft)]);assert_eq!(h.app.page,0);
+    h.app.show_page(TODO_PAGE);h.app.adding=true;h.hover(H::local(210.0,18.0),0.3);
+    assert!(!h.arrow_keys,"typing keeps the arrow keys for the text");
+    h.app.adding=false;h.hover(H::local(210.0,18.0),0.3);assert!(h.arrow_keys);
+    h.cursor=None;h.frame(vec![]);
+    assert!(!h.arrow_keys,"they go back to other apps as soon as the mouse leaves");
+}
+
+#[test]
+fn settings_reopen_on_the_same_tab_after_a_restart() {
+    let _g=ENV_LOCK.lock().unwrap_or_else(|e|e.into_inner());let mut h=H::new();
+    assert_eq!(h.app.settings_restart_args(),Vec::<String>::new(),"closed settings stay closed");
+    h.app.settings_tab=crate::extras::SETTINGS_TAB_APPEARANCE;h.app.open_settings();
+    let args=h.app.settings_restart_args();
+    let mut next=H::new();
+    next.app.open_settings_from_args(std::iter::once("daozai.exe".to_string()).chain(args));
+    assert!(next.app.settings_open);
+    assert_eq!(next.app.settings_tab,crate::extras::SETTINGS_TAB_APPEARANCE);
+    let mut plain=H::new();
+    plain.app.open_settings_from_args(["daozai.exe","--settings"].map(String::from).into_iter());
+    assert!(plain.app.settings_open && plain.app.settings_tab==0,"the shortcut without a tab still works");
+    let mut none=H::new();
+    none.app.open_settings_from_args(["daozai.exe"].map(String::from).into_iter());
+    assert!(!none.app.settings_open);
 }
 
 #[test]
@@ -13736,7 +13795,7 @@ fn wheel_short_lists_turn_pages(){
     h.app.calendar.view.events=(0..6).map(|i|crate::mail::Meeting{join:None,all_day:false,title:format!("日程 {i}"),start:start+i*60,end:Some(start+3600),at:String::new(),uid:format!("wheel-long-{i}")}).collect();
     h.app.show_page(7);
     for (delta,first) in [(40.0,0),(-40.0,1),(-40.0,1),(40.0,0),(40.0,0)]{
-        h.hover(H::local(300.0,160.0),0.5);h.wheel(delta);
+        h.hover(H::local(300.0,160.0),0.3);h.wheel(delta);
         assert_eq!(h.app.page,7,"日历溢出后边界也应留在本页");assert_eq!(h.app.calendar.view.first,first);
     }
 }
