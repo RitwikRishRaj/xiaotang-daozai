@@ -175,5 +175,11 @@
  "屏幕使用时间": "Screen Time",
  "统计本机应用使用时长，展示日、周、月报告、时间线与休息提醒（需配套本机采集器）。": "Counts how long you use each app, with daily, weekly and monthly reports, a timeline and break reminders. Needs its local collector program.",
  "实时薪水": "Live Salary",
- "按月薪、工作日和上下班时间估算实时收入，支持状态画布和岛上常驻，金额默认隐藏。": "Estimates your income in real time from monthly pay, workdays and working hours, on its own page or pinned to the island. Amounts are hidden by default."
+ "按月薪、工作日和上下班时间估算实时收入，支持状态画布和岛上常驻，金额默认隐藏。": "Estimates your income in real time from monthly pay, workdays and working hours, on its own page or pinned to the island. Amounts are hidden by default.",
+ "Muse 耳机小团子": "Muse Headphone Puff",
+ "戴白色耳机的奶油色毛绒小团子，包含待机、音乐、专注、睡眠等状态动画。": "A fluffy cream-coloured puff wearing white headphones, with animations for idle, music, focus, sleep and more.",
+ "逐字变色歌词": "Word-by-Word Lyrics",
+ "带分段时间戳的歌词逐字渐变高亮与轻微上浮，岛上和展开页样式可独立开关，普通逐行歌词不伪造逐字进度。": "Highlights each word as it is sung, with a slight lift, for songs that have word timings. Turn it on separately for the island and the open page. Lyrics timed only by line stay as they are.",
+ "重置预告": "Reset Forecast",
+ "在 Codex、Antigravity 和 Claude 间切换，查看 AIHOT 额度重置预告、原帖链接及近90天统计。仅限本地非商业用途，不读取个人额度。": "Switch between Codex, Antigravity and Claude to see AIHOT's forecasts of quota resets, links to the original posts and 90-day statistics. For local, non-commercial use only. It does not read your own quota."
 }
