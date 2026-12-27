@@ -570,7 +570,10 @@ impl App {
                     x=236.0;
                     201.0
                 };
-                c.centered_text(time_x,cy,&c.fit(&time,8.7,W::Regular,33.0),8.7,W::Regular,if selected{accent}else{muted},H::Left);
+                // "11:00 AM" needs a wider column than "11:00".
+                let wider=if crate::locale::is_twelve_hour(){8.0}else{0.0};
+                x+=wider;
+                c.centered_text(time_x,cy,&c.fit(&time,8.7,W::Regular,33.0+wider),8.7,W::Regular,if selected{accent}else{muted},H::Left);
             }
             let sources=entry.sources.iter().map(|source|source.label()).collect::<Vec<_>>().join(" · ");
             let mut kinds=Vec::new();

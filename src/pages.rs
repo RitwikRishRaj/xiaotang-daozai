@@ -1140,8 +1140,7 @@ impl App {
             let confirming = self.clip_confirm_clear.is_some_and(|at| self.t - at < 3.0);
             if !confirming { self.clip_confirm_clear = None; }
             let label = if confirming { crate::tr!("确认", "Confirm") } else { crate::tr!("清空", "Clear") };
-            let lw = c.text_w(crate::tr!("清空", "Clear"), size::SMALL, W::Regular)
-                .max(c.text_w(crate::tr!("确认", "Confirm"), size::SMALL, W::Regular)) + 16.0;
+            let lw = c.text_w(label, size::SMALL, W::Regular) + 16.0;
             let base = if confirming { Color32::from_rgb(120, 28, 36) } else { theme::BTN };
             let hover = if confirming { Color32::from_rgb(150, 34, 44) } else { theme::BTN_HOVER };
             let x = 351.0 - lw;
@@ -1398,7 +1397,7 @@ impl App {
         // 今天未完成优先，已完成沉底；不在今天的重复待办变暗显示、不能勾选。
         let by_time=self.settings.todo_sort_by_due;
         let (sort, face)=capsule(&button,39.0,103.0,74.0,18.0,"todo-sort",theme::BTN,theme::BTN_HOVER);
-        let label=if by_time {crate::tr!("提醒时间","Due time")} else {crate::tr!("原始顺序","Original")};
+        let label=if by_time {crate::tr!("提醒时间","Due time")} else {crate::tr!("原始顺序","As added")};
         face.centered_text(76.0,112.0,label,size::SMALL,W::Regular,if by_time {theme::GREEN} else {theme::WHITE},H::Center);
         if sort.on_hover_text(crate::tr!("切换本机待办排序，已完成的仍在最后", "Change the local task order. Completed tasks stay last.")).clicked() {
             self.settings.todo_sort_by_due=!by_time;

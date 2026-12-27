@@ -1002,7 +1002,7 @@ impl App {
         let vram = if integrated { r.shared_memory } else { r.video_memory };
         let rows = [
             (crate::tr!("逻辑处理器", "Logical CPUs"), if r.cores.is_empty() { "—".to_string() } else { r.cores.len().to_string() }),
-            (if integrated { crate::tr!("共享显存", "Shared VRAM") } else { crate::tr!("专用显存", "VRAM") }, capacity(vram)),
+            (if integrated { crate::tr!("共享显存", "Shared") } else { crate::tr!("专用显存", "VRAM") }, capacity(vram)),
             (crate::tr!("可用", "Available"), r.memory.map_or_else(|| "—".into(), |_| bytes(total.saturating_sub(used)))),
         ];
         for (i, view) in [View::Cpu, View::Gpu, View::Memory].into_iter().enumerate() {
@@ -1033,7 +1033,7 @@ impl App {
             tank(c, [x + w - 29., y + 25., 19., 65.], shown, color, t, 3 + i as u32 * 131);
             let (label, amount) = &rows[i];
             c.text(x + 11., y + 104., label, 8.5, W::Regular, MUTED, H::Left);
-            c.text(x + w - 10., y + 104., &c.fit(amount, 8.5, W::Bold, w - 60.), 8.5, W::Bold, INK, H::Right);
+            c.text(x + w - 10., y + 104., &c.fit(amount, 8.5, W::Bold, w - 25. - c.text_w(label, 8.5, W::Regular)), 8.5, W::Bold, INK, H::Right);
             let strip = [x + 10., y + 109., w - 20., 16.];
             match i {
                 0 => self.core_bars(c, strip, 16, Some(t)),
