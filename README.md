@@ -17,9 +17,11 @@
 
 Daozai sits at the edge of your screen as a small black island. Move the mouse to it and it opens: change the song, check your next meeting, copy a verification code or add a task, then it folds away again. It is written in Rust and does not use Electron.
 
-This is the English edition of [Daozai by Renly1994](https://github.com/Renly1994/xiaotang-daozai). The whole app and installer are in English, and services that only work in China are left out.
+This is the English edition of [Daozai by Renly1994](https://github.com/Renly1994/xiaotang-daozai), made and maintained by [RitwikRishRaj](https://github.com/RitwikRishRaj). The whole app and installer are in English, and services that only work in China are left out. See [what this edition adds](#what-this-edition-adds).
 
-![Workbench with today's meetings, tasks and messages](docs/images/readme-en/workbench.webp)
+![Opening the island on a song with lyrics, then turning through its pages with the right arrow key](docs/images/readme-en/tour.gif)
+
+<sub>Drawn by the app itself with sample data. Demo song: "For A Reason" by Karan Aujla, with lyrics from LRCLIB. The cover is a placeholder.</sub>
 
 ## Download
 
@@ -37,11 +39,48 @@ Get the latest version from the **[releases page](https://github.com/RitwikRishR
 
 To open Settings, hover over the island and click the gear, or use the tray icon.
 
+## Moving around
+
+Move the mouse to the island and it opens. Then turn its pages any way you like:
+
+- **Touchpad:** swipe left or right with two fingers. One swipe turns one page.
+- **Keyboard:** press **←** or **→** while the mouse is on the open island.
+- **Mouse wheel:** scroll. On a page with a long list, the wheel scrolls the list first; at the end, pause for a moment and scroll once more.
+- **Mouse:** click the arrows at the sides or the dots at the bottom.
+
+## Themes
+
+Ten skins, all in **Settings → Appearance**. These five move:
+
+| Star Rain | Glass Lens |
+| :---: | :---: |
+| ![Star Rain: glowing motes fall through a dark island](docs/images/readme-en/star-rain.gif) | ![Glass Lens: the island bends the window behind it like glass](docs/images/readme-en/glass-lens.gif) |
+| **Deep Sea** | **Snowfall** |
+| ![Deep Sea: bubbles rise through a violet glow](docs/images/readme-en/deep-sea.gif) | ![Snowfall: snow drifts down and settles on the lower edge](docs/images/readme-en/snowfall.gif) |
+
+<div align="center">
+
+**Rainfall**
+
+<img src="docs/images/readme-en/rainfall.gif" width="50%" alt="Rainfall: rain falls onto a water line at the lower edge" />
+
+</div>
+
+Glass Lens and Snowfall show the real desktop through the island. They use Direct3D 12, so Daozai restarts itself for a second when you switch to or from them, and it hides from screenshots and recordings while they are on.
+
+The other five stay still: **Classic**, **Cream**, **Frosted Light**, **Frosted Dark** and **Floating Cloud**, which takes its colours from the album cover.
+
+![Classic, Cream, Frosted Light, Frosted Dark and Floating Cloud](docs/images/readme-en/skins.webp)
+
+You can also pick a **notch or pill shape**, size it from **80% to 300%**, and **place it** at the top, bottom, left, right or inside the taskbar, on any monitor.
+
 ## What it does
 
 ### Workbench
 
 Your calendar, tasks, messages, shelf and clipboard on one page. Turn it on in **Settings → General → Workbench**, then press **Ctrl+Shift+Space** from any app.
+
+![Workbench with today's meetings, tasks and messages](docs/images/readme-en/workbench.webp)
 
 Type a task the way you would say it. "Send weekly report tomorrow 3pm" becomes a task with a reminder. "in 20 minutes", "next Monday 9:05" and "Jan 3" work too.
 
@@ -50,8 +89,6 @@ Type a task the way you would say it. "Send weekly report tomorrow 3pm" becomes 
 A **presentation guard** holds back private messages while you share your screen, and **Wrap up** helps you close the day and move unfinished tasks to tomorrow.
 
 ### Music and lyrics
-
-![Music page with playback controls and lyrics](docs/images/readme-en/music.webp)
 
 Play, pause, skip, seek and change the volume for Spotify, Apple Music, browsers and other players that show up in Windows' media controls. Synced lyrics appear next to the song, or as a single line on the closed island.
 
@@ -76,25 +113,69 @@ Lyrics come from [LRCLIB](https://lrclib.net). Songs in Hindi, Punjabi, Bengali,
 - **Weather:** current conditions, hourly and seven-day forecast from Open-Meteo. No account or key needed.
 - **Time Isle:** drag the slider to see the weather and your plans for the next hours.
 
-### And also
+### Mail and calendar
+
+| | |
+| --- | --- |
+| ![Mail page with a sign-in code ready to copy](docs/images/readme-en/mail.webp) | ![Calendar page with a button to join the current meeting](docs/images/readme-en/calendar.webp) |
 
 - **Mail:** read your inbox, copy verification codes with one click and see calendar invitations. Works with Gmail, iCloud and other IMAP accounts, using an app password. Outlook and Hotmail are not supported yet.
 - **Calendar:** iCloud, CalDAV, Exchange ActiveSync and `.ics` files, with join buttons for Google Meet, Zoom, Teams and Webex.
+
+### Shelf and clipboard
+
+| | |
+| --- | --- |
+| ![Shelf page holding four files](docs/images/readme-en/shelf.webp) | ![Clipboard page with recent texts](docs/images/readme-en/clipboard.webp) |
+
 - **Shelf:** drop files on the island and drag them out later. You can also zip them, shrink or join images, and pull tasks out of screenshots.
 - **Clipboard history:** the last 30 texts you copied. Anything a password manager marks as private is skipped.
+
+### Your PC and your devices
+
+| | |
+| --- | --- |
+| ![Performance page with processor, graphics, memory, disk and network](docs/images/readme-en/performance.webp) | ![Battery levels of three wireless devices](docs/images/readme-en/batteries.webp) |
+
+- **System performance:** CPU, GPU, memory, disk and network. GPU temperature works by itself; CPU temperature needs [Core Temp](https://www.alcpu.com/CoreTemp/) running. **Settings → Performance** lists what each reading needs.
+- **Wireless devices:** battery level of Bluetooth devices and many 2.4 GHz receivers.
+
+### AI usage and assistants
+
+<img src="docs/images/readme-en/ai-usage.webp" width="50%" alt="AI Usage page with the five-hour and weekly allowance left" />
+
 - **AI usage:** see what is left on Codex, Claude, Gemini, Kimi, GLM, DeepSeek, Kiro, MiniMax, OpenCode Go, WorkBuddy, Antigravity and API relays.
 - **AI assistants (MCP):** let an assistant add tasks, read your calendar or run the focus timer. Off until you allow it.
-- **System performance:** CPU, GPU, memory, disk and network. GPU temperature works by itself; CPU temperature needs [Core Temp](https://www.alcpu.com/CoreTemp/) running.
-- **Wireless devices:** battery level of Bluetooth devices and many 2.4 GHz receivers.
+
+### Plugins and the rest
+
+- **Plugin market:** more than 90 community plugins that add pages, pets and looks. They come from the original project's market. Names and descriptions are in English here, but a plugin itself may still show Chinese.
 - **Notifications:** show Windows notifications from the apps you choose.
-
-### Make it yours
-
-- **Ten skins:** Classic, Cream, Frosted Light, Frosted Dark, Floating Cloud, Star Rain, Deep Sea, Glass Lens, Snowfall and Rainfall.
-- **Notch or pill shape**, sized from 80% to 300%.
-- **Place it** at the top, bottom, left, right or inside the taskbar, on any monitor.
+- **A mascot** that sings along with your music, dozes off when you are away and takes out a fan when your PC runs hot.
 - **Choose your pages:** hide the ones you don't use and drag the rest into order.
-- **Plugins** add more pages and looks. They come from the original project's community market. Names and descriptions are in English here, but a plugin itself may still show Chinese.
+
+## What this edition adds
+
+Daozai itself is Renly1994's work. This is what [RitwikRishRaj](https://github.com/RitwikRishRaj) added or changed for this edition:
+
+**English everywhere**
+- The app, tray menu, installer and this page, plus the plugin guide and 418 time zones.
+- Names and descriptions of the market plugins, with a **Translate** button for ones that are too new to be included.
+- Typed dates in Workbench, such as "tomorrow 3pm" or "next Monday 9:05".
+- A 12-hour clock setting that every page follows.
+
+**Lyrics for Indian songs**
+- Lyrics in Hindi, Punjabi, Bengali, Gujarati, Odia, Tamil, Telugu, Kannada and Malayalam scripts are turned into Latin letters on your PC, so you can sing along.
+- Long lines wrap between words instead of in the middle of one.
+
+**Easier to move around**
+- Two-finger swipes, arrow keys and the mouse wheel turn pages. One swipe turns exactly one page; before, one swipe could skip several.
+- Settings comes back on the same page when a theme needs a restart.
+
+**Clearer and lighter**
+- A card in Settings that says what each temperature and power reading needs.
+- Services that only work in China are hidden, and the 40 MB CPU sensor tool is left out of the download.
+- Updates come from this repository.
 
 ## What's different from the original
 
