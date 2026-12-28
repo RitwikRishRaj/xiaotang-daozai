@@ -2038,7 +2038,7 @@ fn settings_search_recalls_common_controls_in_both_languages() {
         let cases = [
             (crate::tr!("全屏隐藏", "fullscreen"), crate::tr!("全屏时隐藏", "Hide in Full Screen"), general, 0),
             (crate::tr!("避让应用", "auto avoid"), crate::tr!("自动避让", "Auto-avoid apps"), general, 0),
-            (crate::tr!("展开速度", "Expansion speed"), crate::tr!("展开速度", "Expansion speed"), general, 0),
+            (crate::tr!("展开速度", "Open speed"), crate::tr!("展开速度", "Open speed"), general, 0),
             (crate::tr!("显示器", "monitor"), crate::tr!("显示屏", "Display"), position, SETTINGS_TAB_POSITION),
             (crate::tr!("跟随鼠标", "Follow mouse"), crate::tr!("显示屏", "Display"), position, SETTINGS_TAB_POSITION),
             (crate::tr!("任务栏", "Taskbar"), crate::tr!("停靠", "Dock"), position, SETTINGS_TAB_POSITION),

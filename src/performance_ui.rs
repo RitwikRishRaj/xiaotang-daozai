@@ -1055,7 +1055,7 @@ impl App {
             let hover = self.overview_card_frame(c, overview_card(view), view, view.key(), color);
             let read = move |s: &Reading| if j == 0 { s.disk } else { s.network };
             let (labels, note, floor) = if j == 0 {
-                ([crate::tr!("读", "Read"), crate::tr!("写", "Write")], r.disk_active.map(|a| crate::tr!("活动 {a:.0}%", "Active {a:.0}%";)), 1e6)
+                ([crate::tr!("读", "R"), crate::tr!("写", "W")], r.disk_active.map(|a| crate::tr!("活动 {a:.0}%", "Active {a:.0}%";)), 1e6)
             } else {
                 (["↓", "↑"], r.link_speed.map(link), 64e3)
             };

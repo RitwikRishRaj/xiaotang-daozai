@@ -2299,7 +2299,7 @@ pub(crate) fn settings_search_items(tab: usize) -> &'static [(Target, SettingsTe
             (Target::FullscreenGame, ("游戏全屏防误触", "Full-Screen Game Protection"), NO_SEARCH_ALIAS),
             (Target::CaptureExclusion, ("在截图和录屏中隐藏岛仔", "Hide Daozai from Screen Capture"),
                 ("截图隐藏|录屏隐藏|隐藏截图|隐藏录屏", "Hide from screenshots|Hide from screen recording")),
-            (Target::ExpandSpeed, ("展开速度", "Expansion speed"), ("点击展开|悬停展开|细线呼出范围", "Click to expand|Hover|Strip hover area")),
+            (Target::ExpandSpeed, ("展开速度", "Open speed"), ("点击展开|悬停展开|细线呼出范围", "Click to expand|Hover|Strip hover area")),
             (Target::HoverSwitchPages, ("悬停切换页面", "Switch pages on hover"), ("鼠标悬浮|插件切换|悬浮切换", "Mouse hover|Page shortcuts|Plugin navigation")),
             (Target::AutoAvoid, ("自动避让", "Auto-avoid apps"), ("避让应用", "Auto avoid|Auto-avoid")),
         ],
@@ -3980,7 +3980,7 @@ impl App {
                                         crate::tr!("不用对准细线，悬停等待和普通模式相同。点击仍会穿透。", "Hover near the strip with the normal delay. Clicks still pass through."),
                                         &mut self.settings.wide_minimal_hover);
                                 }
-                                settings_control_row_right(ui, crate::tr!("展开速度", "Expansion speed"), |ui| {
+                                settings_control_row_right(ui, crate::tr!("展开速度", "Open speed"), |ui| {
                                     let speeds = [
                                         (ExpandSpeed::Fast, crate::tr!("快速", "Fast")),
                                         (ExpandSpeed::Standard, crate::tr!("标准", "Standard")),

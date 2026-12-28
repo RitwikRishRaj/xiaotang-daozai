@@ -47,6 +47,7 @@ Move the mouse to the island and it opens. Then turn its pages any way you like:
 - **Keyboard:** press **←** or **→** while the mouse is on the open island.
 - **Mouse wheel:** scroll. On a page with a long list, the wheel scrolls the list first; at the end, pause for a moment and scroll once more.
 - **Mouse:** click the arrows at the sides or the dots at the bottom.
+- **Hover:** turn on **Settings → General → Switch pages on hover**, then rest the mouse on a dot, a page shortcut or a pinned item for a moment.
 
 ## Themes
 
