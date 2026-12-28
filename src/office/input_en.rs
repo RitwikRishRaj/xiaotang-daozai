@@ -126,11 +126,14 @@ fn due(text: &mut String, now: NaiveDateTime) -> Option<NaiveDateTime> {
     if found.is_none() && time.is_none() && part.is_none() { return None; }
     let (base, weekly) = match found { Some(Day::Weekday(day)) => (day, true), Some(Day::Date(day) | Day::Tonight(day)) => (day, false), None => (today, false) };
     let late = matches!(part.as_deref(), Some("afternoon" | "evening" | "night"));
+    // Twelve at night belongs to the next day.
+    let midnight = part.as_deref() == Some("night") && time.is_some_and(|(hour, ..)| hour % 12 == 0);
     let clock = match time {
+        Some((_, minute, _)) if midnight => NaiveTime::from_hms_opt(0, minute, 0)?,
         Some((hour, minute, _)) => NaiveTime::from_hms_opt(if late && (1..12).contains(&hour) { hour + 12 } else { hour }, minute, 0)?,
         None => NaiveTime::from_hms_opt(match part.as_deref() { Some("afternoon") => 14, Some("evening") => 18, Some("night") => 20, _ => 9 }, 0, 0)?,
     };
-    let mut due = base.and_time(clock);
+    let mut due = base.and_time(clock) + Duration::days(i64::from(midnight));
     if due <= now {
         if time.is_none() && base == today && !weekly { due = now.with_minute(0)?.with_second(0)? + Duration::hours(1); }
         else if weekly { due += Duration::days(7); }
@@ -204,6 +207,10 @@ mod tests {
             ("Workshop tomorrow 3pm-4pm", "Workshop", "12-23 15:00"),
             ("Workshop tomorrow 11-1 PM", "Workshop", "12-23 11:00"),
             ("Flight 12am tomorrow", "Flight", "12-23 00:00"),
+            ("Submit tonight at 12", "Submit", "12-23 00:00"),
+            ("Submit at midnight tonight", "Submit", "12-23 00:00"),
+            ("Call tomorrow night 12:15am", "Call", "12-24 00:15"),
+            ("Lunch tomorrow at 12", "Lunch", "12-23 12:00"),
             ("Call dad at 8", "Call dad", "12-22 20:00"),
             ("Team lunch Tuesday 1pm", "Team lunch", "12-29 13:00"),
             ("Ship build 2026-12-31 17:00", "Ship build", "12-31 17:00"),
