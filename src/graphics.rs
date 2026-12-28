@@ -187,12 +187,9 @@ fn run_with_renderer(renderer:&str,options:eframe::NativeOptions,mut launch:impl
     let options={
         let mut options=options;
         let debug=daozai::material::debug_requested();
-        #[cfg(feature="sdk-js")]
-        let installed=compat_enabled && !daozai::material::falling_back() && !debug
-            && daozai::sdk_spike::LocalPlugins::startup_material(&daozai::model::config_dir().join("local-plugins"));
-        #[cfg(not(feature="sdk-js"))]
-        let installed=false;
-        daozai::material::configure_startup(&mut options,compat_first,debug || lens || installed);
+        // Direct3D always starts with the transparent swap chain: every skin draws in it, so changing skins
+        // needs no restart, and the moving ones no longer copy each frame back from the graphics card.
+        daozai::material::configure_startup(&mut options,compat_first,debug || lens || compat_enabled);
         options
     };
     run_with(compat_first,options,launch)
@@ -262,6 +259,27 @@ mod tests {
             Ok(())
         });
         assert!(result.is_ok());assert_eq!(attempts,2);
+    }
+
+    #[cfg(all(windows, feature = "sdk-js", feature = "sdk-material"))]
+    #[test]
+    fn direct3d_starts_ready_for_every_skin() {
+        let dir=std::env::temp_dir().join(format!("daozai-start-{}",std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let previous=std::env::var_os("DAOZAI_DATA_DIR");
+        std::env::set_var("DAOZAI_DATA_DIR",&dir);
+        let mut starts=Vec::new();
+        for settings in ["render_compat=1\nskin=classic\n","render_compat=0\nskin=classic\n","render_compat=0\nskin=glass_lens\n"] {
+            std::fs::write(dir.join("settings.txt"),settings).unwrap();
+            run_with_renderer("",eframe::NativeOptions::default(),|options|{
+                starts.push((options.renderer,options.wgpu_options.direct_composition));
+                Ok(())
+            }).unwrap();
+        }
+        match previous {Some(value)=>std::env::set_var("DAOZAI_DATA_DIR",value),None=>std::env::remove_var("DAOZAI_DATA_DIR")}
+        let _=std::fs::remove_dir_all(&dir);
+        daozai::renderer::set_compat_active(false);
+        assert_eq!(starts,[(eframe::Renderer::Wgpu,true),(eframe::Renderer::Glow,false),(eframe::Renderer::Wgpu,true)]);
     }
 
     #[test]

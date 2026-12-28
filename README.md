@@ -67,7 +67,7 @@ Ten skins, all in **Settings → Appearance**. These five move:
 
 </div>
 
-Glass Lens and Snowfall show the real desktop through the island. They use Direct3D 12, so Daozai restarts itself for a second when you switch to or from them, and it hides from screenshots and recordings while they are on.
+Glass Lens and Snowfall show the real desktop through the island. Daozai hides from screenshots and recordings while they are on. Settings stays open while you try themes; the first time you pick one of these two, the full glass effect may start only when you close Settings.
 
 The other five stay still: **Classic**, **Cream**, **Frosted Light**, **Frosted Dark** and **Floating Cloud**, which takes its colours from the album cover.
 
@@ -171,7 +171,7 @@ Daozai itself is Renly1994's work. This is what [RitwikRishRaj](https://github.c
 
 **Easier to move around**
 - Two-finger swipes, arrow keys and the mouse wheel turn pages. One swipe turns exactly one page; before, one swipe could skip several.
-- Settings comes back on the same page when a theme needs a restart.
+- Settings stays open while you change themes. Before, it closed because the app had to restart.
 
 **Clearer and lighter**
 - A card in Settings that says what each temperature and power reading needs.

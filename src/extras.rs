@@ -4070,7 +4070,7 @@ impl App {
                                 if !self.settings.render_compat_reason.is_empty() {settings_hint(ui,&self.settings.render_compat_reason);}
                             });
                             // 待重启的提示不折叠，收起「高级」也能看到。
-                            let needs_restart = self.settings.render_compat != self.render_compat_running;
+                            let needs_restart = self.settings.render_compat != self.render_compat_running && !self.render_compat_borrowed;
                             #[cfg(all(windows, feature="sdk-js", feature="sdk-material"))]
                             let needs_restart = needs_restart && !self.effective_skin().is_lens();
                             if needs_restart {
@@ -4107,10 +4107,13 @@ impl App {
                                     ctx.request_repaint_of(egui::ViewportId::ROOT);
                                 }
                                 if lens {
-                                    settings_hint(ui,crate::tr!(
-                                        "折射使用 Direct3D 12，切换时可能重启岛仔。生效时岛仔会从截图和录屏中隐藏。",
-                                        "Refraction uses Direct3D 12 and may restart Daozai. Daozai is hidden from screenshots and recordings while refraction is active."
-                                    ));
+                                    settings_hint(ui,if self.material_active_id.is_some() {crate::tr!(
+                                        "使用这款皮肤时，岛仔会从截图和录屏中隐藏。",
+                                        "Daozai is hidden from screenshots and recordings while this skin is on."
+                                    )} else {crate::tr!(
+                                        "关闭设置后启用完整的玻璃效果，岛会短暂消失一下。使用这款皮肤时，岛仔会从截图和录屏中隐藏。",
+                                        "The full glass effect starts when you close Settings; the island disappears for a moment. Daozai is hidden from screenshots and recordings while this skin is on."
+                                    )});
                                 }
                             }
                             if skin.is_glass() {

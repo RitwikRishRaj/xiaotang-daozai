@@ -1019,6 +1019,8 @@ pub struct App {
     material_appearance: crate::material::Appearance,
     /// 本次运行实际使用兼容渲染（Direct3D 12）；设置里的开关与它不同时提示重启。
     pub render_compat_running: bool,
+    /// Direct3D is running only because a glass skin asked for it, not because of the setting.
+    pub render_compat_borrowed: bool,
     pub(crate) todos: model::TodoList,
     pub(crate) water: model::Water,
     pub(crate) shelf: model::Shelf,
@@ -1371,6 +1373,7 @@ impl App {
             pinned_horizontal_width: WIN_W, strip_width: WIN_W,
             opts,
             render_compat_running: settings.render_compat,
+            render_compat_borrowed: false,
             settings,
             settings_snapshot: None,
             capture_exclusion_request: None,

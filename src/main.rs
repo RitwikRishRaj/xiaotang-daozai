@@ -103,6 +103,8 @@ struct Shell {
     #[cfg(all(windows, feature = "sdk-js", feature = "sdk-material"))]
     material_requested_id: Option<String>,
     #[cfg(all(windows, feature = "sdk-js", feature = "sdk-material"))]
+    material_restart_due: bool,
+    #[cfg(all(windows, feature = "sdk-js", feature = "sdk-material"))]
     material_source: Option<String>,
     #[cfg(all(windows, feature = "sdk-js", feature = "sdk-material"))]
     material_failed: bool,
@@ -246,11 +248,13 @@ impl Shell {
         // 通用设置的兼容渲染开关在重启时切换后端，期间沿用当前已加载的材质。
         let Some(spec) = spec.filter(|spec| spec.id == daozai::material::GLASS_LENS_ID
             || self.app.settings.render_compat || self.app.material_active_id.as_deref() == Some(spec.id)) else {
+            self.material_restart_due = false;
             if self.material.take().is_some() {
                 self.app.material_active_id = None;
                 self.material_source = None;
                 Self::restore_capture_preference(&mut self.app, self.native.as_mut());
-                request_material_restart(&mut self.app, ctx, false);
+                // This window can draw every other skin too, so going back to one needs no restart.
+                ctx.request_repaint();
             }
             return;
         };
@@ -265,7 +269,7 @@ impl Shell {
             }
         }
         let Some((_, state)) = self.native.as_ref().filter(|w| w.material_window().is_some()).zip(state) else {
-            if changed {
+            if material_restart_now(&mut self.material_restart_due, changed, self.app.settings_open) {
                 request_material_restart(&mut self.app, ctx, false);
             }
             return;
@@ -310,6 +314,7 @@ impl Shell {
         #[cfg(all(windows, feature = "sdk-material"))]
         let material_debug = daozai::material::debug_requested();
         app.render_compat_running=running_compat;
+        app.render_compat_borrowed=running_compat && !app.settings.render_compat;
         // 跟随鼠标时第一帧就按光标所在的屏幕定位，屏幕列表要在第一帧之前就绪。
         #[cfg(windows)] {app.displays=daozai::display_layout::connected();}
         #[cfg(feature="record")] let quota_demo=std::env::var("DAOZAI_QUOTA_DEMO").is_ok();
@@ -355,9 +360,11 @@ impl Shell {
                     window.set_island_hotkey(Some(&app.settings.island_hotkey))
                 });
             }
-            #[cfg(feature = "sdk-material")]
-            let material_window = window.as_ref().and_then(daozai::native::Window::material_window).is_some();
-            #[cfg(not(feature = "sdk-material"))]
+            // A material hides the island from screen capture by itself; every other skin follows the setting.
+            #[cfg(all(feature = "sdk-js", feature = "sdk-material"))]
+            let material_window = (material_debug || app.material_spec().is_some())
+                && window.as_ref().and_then(daozai::native::Window::material_window).is_some();
+            #[cfg(not(all(feature = "sdk-js", feature = "sdk-material")))]
             let material_window = false;
             if !material_window {
                 if app.settings.exclude_from_capture {
@@ -370,7 +377,12 @@ impl Shell {
         #[cfg(all(windows, feature = "sdk-js", feature = "sdk-material"))]
         let builtin_lens = app.effective_skin().is_lens();
         #[cfg(all(windows, feature = "sdk-material"))]
-        if let Some(error) = daozai::material::take_startup_failure() {
+        let startup_failure = daozai::material::take_startup_failure();
+        #[cfg(all(windows, feature = "sdk-js", feature = "sdk-material"))]
+        // Without a material the ordinary Direct3D window is just as good, so there is nothing to report.
+        let startup_failure = startup_failure.filter(|_| material_debug || app.material_spec().is_some());
+        #[cfg(all(windows, feature = "sdk-material"))]
+        if let Some(error) = startup_failure {
             #[cfg(feature = "sdk-js")]
             if !material_debug && !builtin_lens {
                 persist_material_failure(&mut app);
@@ -480,6 +492,8 @@ impl Shell {
             material_debug,
             #[cfg(all(windows, feature = "sdk-js", feature = "sdk-material"))]
             material_requested_id,
+            #[cfg(all(windows, feature = "sdk-js", feature = "sdk-material"))]
+            material_restart_due: false,
             #[cfg(all(windows, feature = "sdk-js", feature = "sdk-material"))]
             material_source: None,
             #[cfg(all(windows, feature = "sdk-js", feature = "sdk-material"))]
@@ -1771,6 +1785,18 @@ fn schedule_repaint(ctx:&egui::Context,interval:Duration){
 mod repaint_tests {
     use super::*;
 
+    #[cfg(all(windows, feature = "sdk-js", feature = "sdk-material"))]
+    #[test]
+    fn a_skin_that_needs_a_restart_waits_until_settings_is_closed() {
+        let mut due=false;
+        assert!(!material_restart_now(&mut due,false,false),"nothing changed");
+        assert!(!material_restart_now(&mut due,true,true),"picked while Settings is open");
+        for _ in 0..100 {assert!(!material_restart_now(&mut due,false,true));}
+        assert!(material_restart_now(&mut due,false,false),"Settings was closed");
+        assert!(!material_restart_now(&mut due,false,false),"only once");
+        assert!(material_restart_now(&mut due,true,false),"changed with Settings closed");
+    }
+
     fn scheduled_delay(interval:Duration,predicted_dt:f32,immediate:bool)->Duration{
         let ctx=egui::Context::default();
         let mut delay=Duration::ZERO;
@@ -2127,6 +2153,13 @@ fn replace_material_window(fallback: bool, mut args: Vec<String>) -> bool {
     if fallback { args.push(daozai::material::FALLBACK_ARG.into()); }
     if profiling_island() { args.push("--sdk-profile-island".into()); }
     diagnostics::spawn_replacement_with_args(&args)
+}
+
+#[cfg(all(windows, feature = "sdk-js", feature = "sdk-material"))]
+/// Restarting would close Settings under the user, so a skin that needs one waits until Settings is closed.
+fn material_restart_now(due: &mut bool, changed: bool, settings_open: bool) -> bool {
+    *due |= changed;
+    !settings_open && std::mem::take(due)
 }
 
 #[cfg(all(windows, feature = "sdk-material"))]
