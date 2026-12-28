@@ -233,3 +233,22 @@ fn english_pages_gallery() {
     view(&mut h, "en-task-dialog");
     crate::locale::set(crate::locale::Language::Chinese);
 }
+
+#[test]
+fn every_choice_stays_inside_the_settings_card_when_selected() {
+    let ctx = egui::Context::default();
+    crate::locale::set(crate::locale::Language::English);
+    let skins: Vec<_> = crate::model::Skin::ALL.iter().map(|skin| (*skin, skin.label())).collect();
+    for width in [280.0, 330.0, 420.0] {
+        for (mut selected, name) in skins.clone() {
+            let _ = ctx.run(Default::default(), |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    let card = egui::UiBuilder::new().max_rect(Rect::from_min_size(ui.min_rect().min, Vec2::new(width, 300.0)));
+                    let used = ui.scope_builder(card, |ui| {crate::extras::settings_segmented(ui, &mut selected, &skins, 64.0);}).response.rect.width();
+                    assert!(used <= width + 0.5, "{name} selected: {used} wide, only {width} available");
+                });
+            });
+        }
+    }
+    crate::locale::set(crate::locale::Language::Chinese);
+}

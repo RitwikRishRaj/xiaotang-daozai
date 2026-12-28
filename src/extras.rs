@@ -1670,10 +1670,13 @@ pub(crate) fn settings_segmented<T:PartialEq+Copy>(ui:&mut egui::Ui,value:&mut T
                         .stroke(egui::Stroke::NONE).corner_radius(6.0);
                     let width=item_w.max(text.size().x+20.0);
                     // 选中项浮起一点：浅色模式白底加淡阴影，深色模式更亮的底色加阴影。
-                    let response=if selected {
-                        egui::Frame::new().corner_radius(6.0).shadow(egui::Shadow{offset:[0,1],blur:4,spread:0,color:Color32::from_black_alpha(if ui.visuals().dark_mode{90}else{38})})
-                            .show(ui,|ui|ui.add_sized([width,26.0],button)).inner
-                    } else {ui.add_sized([width,26.0],button)};
+                    // A Frame around the button would keep it from wrapping, so the shadow is filled in behind it afterwards.
+                    let shadow=ui.painter().add(egui::Shape::Noop);
+                    let response=ui.add_sized([width,26.0],button);
+                    if selected {
+                        let style=egui::Shadow{offset:[0,1],blur:4,spread:0,color:Color32::from_black_alpha(if ui.visuals().dark_mode{90}else{38})};
+                        ui.painter().set(shadow,style.as_shape(response.rect,6.0));
+                    }
                     response.widget_info(||egui::WidgetInfo::selected(egui::WidgetType::Button,ui.is_enabled(),selected,*label));
                     // 混排时数字与汉字的字形高度不同，用可见字形中心对齐控件。
                     let center=response.rect.center();
